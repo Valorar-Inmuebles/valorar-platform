@@ -240,7 +240,7 @@ export function TenantsManager({ tenants, stats }: TenantsManagerProps) {
                     {formatDate(tenant.createdAt)}
                   </td>
                   <td className="px-4 py-3">
-                    <div className="flex justify-end gap-1">
+                    <div className="flex flex-wrap justify-end gap-1">
                       <Button
                         type="button"
                         variant="ghost"
@@ -249,6 +249,12 @@ export function TenantsManager({ tenants, stats }: TenantsManagerProps) {
                       >
                         Editar
                       </Button>
+                      <Link
+                        href={`/plataforma/tenants/${encodeURIComponent(tenant.id)}#eliminacion-definitiva`}
+                        className="inline-flex h-6 items-center justify-center whitespace-nowrap rounded-md px-2.5 text-xs font-medium text-gray-600 outline-none transition-colors hover:bg-gray-100 hover:text-gray-900 focus-visible:ring-2 focus-visible:ring-gray-500/20 focus-visible:ring-offset-1 focus-visible:ring-offset-white"
+                      >
+                        Configurar eliminación
+                      </Link>
                       {tenant.status === "ACTIVE" ? (
                         <Button
                           type="button"

@@ -275,6 +275,7 @@ export type ConfirmModalProps = {
   confirmLabel?: string;
   cancelLabel?: string;
   loading?: boolean;
+  confirmDisabled?: boolean;
 };
 
 export function ConfirmModal({
@@ -286,6 +287,7 @@ export function ConfirmModal({
   confirmLabel = "Confirmar",
   cancelLabel = "Cancelar",
   loading = false,
+  confirmDisabled = false,
 }: ConfirmModalProps) {
   const descriptionId = useId();
   return (
@@ -313,6 +315,7 @@ export function ConfirmModal({
           variant="primary"
           className="bg-red-600 hover:bg-red-700 active:bg-red-800 focus-visible:ring-red-500/30"
           onClick={onConfirm}
+          disabled={confirmDisabled || loading}
           loading={loading}
           data-overlay-autofocus=""
         >

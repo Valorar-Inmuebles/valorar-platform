@@ -53,6 +53,112 @@ Integración Property (GEO-002): FKs en Property + Admin select/autocomplete + W
 
 ## Estado Actual
 
+**Preparación de publicación E1–E4 (2026-10-21):** serie de commits locales,
+sin push ni aplicación productiva. Producción verificada sólo en lectura: 31
+migraciones aplicadas, 001–010 pendientes. La 007 no admite convivencia transparente
+con el generador de slugs de main; se propone ventana de escrituras detenidas,
+migración manual → API → Admin/Web. Railway tiene triggers main sin predeploy de
+migraciones; backup/PITR Neon y coordinación Vercel pendientes de acreditar.
+Detalle acotado y secuencia en `docs/09-roadmap/property-permanent-deletion-e4.md`.
+
+**Extensión local posterior a E4 — solicitud reversible:** HTTP POST tenant-scoped
+para preparar una eliminación con confirmación ELIMINAR e idempotencia E2; POST
+para abortar antes del commit aun tras revocación. Admin enlaza confirmación a
+PREPARED y al seguimiento, sin declarar eliminación. La confirmación ahora envía
+también execute HTTP sobre el ID durable; revalida el actor original y registra
+E3_NOT_READY sin borrar. El rechazo/timeout conserva seguimiento, nunca éxito
+ficticio. E3_NOT_READY permanece fijo, sin worker ni adaptador de purga real.
+**Ensayo aislado 2026-10-20: PASS Admin → API → PostgreSQL → R2 → Web → COMPLETED**
+(`cmvg7eba50005hsusug9ixtt4`). Harness Jest no desplegable, sólo fixture nuevo y
+objeto adquirido en la corrida en `valorar-development`; un DELETE ordinario,
+recuperación de respuesta perdida sin repetir DELETE, retirada Web local verificada.
+56 tablas preexistentes preservadas; capacidad OFF y usuarios/tenant de ensayo
+deshabilitados. No acredita exclusividad de writers productivos ni UAT visual
+responsive/teclado completa. Contrato E3B.5 y barrera productiva intactos;
+NO-GO para ejecución productiva/publicación en main; sin migraciones nuevas.
+Contrato: `docs/04-modules/property-deletion-admin.md`.
+
+**Property Permanent Deletion E4 — Admin/local:** configuración SU con confirmación
+y CAS, revisión informativa E2/E3B en ficha TENANT_ADMIN, ConfirmModal con texto
+ELIMINAR y ejecución deshabilitada, seguimiento durable mediante GET tenant-scoped.
+Harness no desplegable para UAT Development con fixtures nuevos; smoke HTTP/SSR
+de cinco roles aprobado. Browser desconectado: UAT visual pendiente. Sin migraciones
+E4 (41/41), purgas, cambios Auth ni storage real. GO para UAT local; NO-GO para
+publicación inmediata/habilitación productiva. `E3_NOT_READY` incondicional.
+Contrato: `docs/04-modules/property-deletion-admin.md`; recorrido, evidencia y gate
+R2/Web separado: `docs/09-roadmap/property-permanent-deletion-e4.md`. STOP.
+
+**Property Permanent Deletion E1 — autorización (local, 2026-10-15):** capacidad
+tenant OFF por defecto, configuración exclusiva SU con versión/CAS y auditoría,
+permiso independiente `property.permanent_delete` sólo para `TENANT_ADMIN`.
+Propietario/Administrador se mapean a ese rol por aprobación explícita; SU no es
+ejecutor. API de capacidad efectiva y elegibilidad informativa, sin purga ni
+DELETE nuevo; archivado/restauración conservan sus reglas. Migración
+`202610150001_property_permanent_deletion_authorization` aplicada sólo a
+Development `br-hidden-mud-ach3itrr` / `ep-super-glade-ac3ywgv7`.
+Contrato: `docs/04-modules/property-permanent-deletion.md`; evidencia y pendientes:
+`docs/09-roadmap/property-permanent-deletion-e1.md`.
+
+**Property Permanent Deletion E2 — motor durable (local, 2026-10-15):** operaciones,
+manifiesto y eventos persistidos; idempotencia, locks, expiración/aborto y retry
+internos. FK RentalContract→Property RESTRICT y coordinación PostgreSQL sobre
+Property/listings/precios/imágenes/features/accesos. Migración
+`202610150002_property_deletion_engine` aplicada exclusivamente en el mismo
+Development. Política histórica diferida por aprobación explícita. Barrera fija
+`E3_NOT_READY`: ejecución física no disponible, sin endpoint destructivo.
+Contrato: `docs/04-modules/property-deletion-engine.md`; cierre:
+`docs/09-roadmap/property-permanent-deletion-e2.md`. E3A definió D1–D7.
+
+**Property Permanent Deletion E3B.1 — historia contractual (local, 2026-10-15):**
+registro inmutable de vínculos actuales/futuros, observación desde INSERT y bloqueo
+conservador de legacy. La revisión separa observación de cobertura acreditada:
+sin evidencia explícita de identidad realmente nueva, toda alta/import/recreación
+permanece bloqueada. Sin emisor productivo de certificaciones. Migración aditiva
+`202610150004_property_contract_history_evidence`; 003 preservada. Migración original
+`202610150003_property_contract_history` aplicada exclusivamente al mismo
+Development (35/35 al cierre E3B.1). Revisión: 32 tests PostgreSQL E2/E3B.1,
+22 HTTP/PostgreSQL E1 y 37 API focalizados aprobados. `E3_NOT_READY` sigue fijo;
+E3B.3–E3B.5 pendientes.
+Evidencia: `docs/09-roadmap/property-permanent-deletion-e3b.md`.
+
+**E3B.2 — ownership de imágenes (local):** canal backend controlado, ledger de
+intenciones/adquisición, fuentes demo explícitas, guards de identidad/exclusividad
+y manifiesto de recursos V2 deduplicado. Migraciones aditivas 005/006 sólo en
+Development (37/37); sin backfill ni certificación legacy. PUT firmado no acredita
+asentamiento; remove individual sólo desvincula metadata. E3_NOT_READY intacta.
+Contrato: `docs/04-modules/property-image-ownership.md`. Cierre y pruebas en E3B.
+Gates de ese cierre: 978 tests API aprobados/1 skip, 23 HTTP/PostgreSQL,
+42 PostgreSQL motor; Prisma, typecheck/build y lint OK.
+
+**E3B.3 — identidad (local):** reservas durables de ID global, slug/aliases por
+tenant y tupla opaca de origen aprobada; claims de importación antes de PUT,
+protecciones DB para API/seed/batch y retiro transaccional preparado en E2.
+Migración 007 sólo en Development (38/38), sin retiro real ni DELETE. internalCode
+se conserva en auditoría y se libera sólo tras COMPLETED; E3_NOT_READY intacta.
+Contrato: `docs/04-modules/property-identity-retirement.md`; evidencia y límites en
+`docs/09-roadmap/property-permanent-deletion-e3b.md`. E3B.5 pendiente.
+
+**E3B.4 — retirada pública durable (local):** outbox por destino, revisión tenant,
+leases/reintentos y verificación posterior al ACK. Next 16.2 devuelve 410 real antes
+del streaming; inventario dinámico/no-store, invalidación tenant-scoped y 404 sin
+divulgar identidades ajenas. Migración 008 sólo en Development (39/39). Prueba HTTP
+con Next en build de producción local y API simulada; cero destinos reales/R2.
+Los fixtures post-commit usan IDs que nunca tuvieron Property, sin DELETE.
+Contrato: `docs/04-modules/property-web-retirement.md`; cierre E3B.4 en roadmap.
+E3B.5 fue autorizado posteriormente; `E3_NOT_READY` permanece fija.
+
+**E3B.5 — integración recuperable (local):** coordinador post-commit con leases/CAS,
+validación durable V2, retiro exact-object/cachés simulado, outbox tenant/operación
+y COMPLETED sólo con evidencia de todos los recursos/destinos. Migraciones 009/010
+sólo en Development (41/41). Harness Jest excluido del build, autorizado expresamente
+para DELETE/cascadas de fixtures nuevos; 17 Properties sintéticas retiradas, ningún
+dato preexistente modificado en las 25 tablas auditadas, cero llamadas R2 reales.
+Suite API: 120 suites, 1008 aprobados/1 skip; integración 9/9, motor 42/42,
+identidad 21/21, Web 8/8 y E1 23/23. Contrato: `property-deletion-recovery.md`;
+evidencia en roadmap E3B. No hay binding/scheduler/endpoint de purga productiva.
+NO-GO para E4 operativa hasta acreditar adapters, cachés y condiciones de rollout.
+E3_NOT_READY incondicional; E4 no iniciado. STOP.
+
 **Configuración UX B2 — seguridad backend de contraseña (local):** endpoint
 `PATCH /users/me/password`, reautenticación bcrypt, política 12 caracteres/
 72 bytes UTF-8, CAS y ventana móvil PostgreSQL de cinco admisiones/15 minutos.

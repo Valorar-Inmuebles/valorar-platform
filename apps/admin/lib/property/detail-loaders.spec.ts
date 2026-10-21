@@ -77,6 +77,12 @@ vi.mock("@/lib/api/client", () => ({
     if (path.endsWith("/features")) return detailFeatures;
     if (path.startsWith("/property-features")) return [];
     if (path === "/users") return [];
+    if (path === "/auth/me")
+      return {
+        id: "test-admin",
+        role: "TENANT_ADMIN",
+        tenantId: detailProperty.tenantId,
+      };
     if (path === `/properties/${detailProperty.id}`) return detailProperty;
     throw new Error(`Unexpected read: ${path}`);
   },
@@ -115,7 +121,9 @@ describe("Property detail read fan-out (layout + actual tab page)", () => {
   });
 
   it.each([
-    ["Datos", DataPage, baseline ? 15 : 4],
+    // E4 reads the canonical session for its role-scoped panel, without adding
+    // another property/detail-context request. Review loads on the client.
+    ["Datos", DataPage, baseline ? 16 : 5],
     ["Comercialización", CommercialPage, baseline ? 10 : 1],
     ["Características", FeaturePage, baseline ? 9 : 3],
     ["Imágenes", ImagePage, baseline ? 8 : 2],

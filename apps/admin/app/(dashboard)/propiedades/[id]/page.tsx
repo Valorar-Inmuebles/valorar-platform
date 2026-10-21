@@ -11,6 +11,8 @@ import { listPropertyFeatures } from "@/lib/api/property-feature";
 import { listUsers } from "@/lib/api/users";
 import type { AssignableUserOption } from "@/lib/api/types/organization";
 import { loadPropertyExecutiveContext } from "@/lib/property/load-property-executive-context";
+import { requireSession } from "@/lib/auth/session";
+import { PropertyDeletionPanel } from "@/components/property/property-deletion-panel";
 
 function toAssignableUsers(
   users: Awaited<ReturnType<typeof listUsers>>,
@@ -28,15 +30,20 @@ export default async function PropiedadDetallePage({
   params,
 }: PropiedadDetallePageProps) {
   const { id } = await params;
+  const session = await requireSession();
 
   try {
-    const [{ property, publishability }, users, featureCatalog, featureAssignments] =
-      await Promise.all([
-        loadPropertyExecutiveContext(id),
-        listUsers(),
-        listPropertyFeatures({ isActive: true }),
-        listPropertyFeatureAssignments(id),
-      ]);
+    const [
+      { property, publishability },
+      users,
+      featureCatalog,
+      featureAssignments,
+    ] = await Promise.all([
+      loadPropertyExecutiveContext(id),
+      listUsers(),
+      listPropertyFeatures({ isActive: true }),
+      listPropertyFeatureAssignments(id),
+    ]);
     const assignableUsers = toAssignableUsers(users);
 
     return (
@@ -65,6 +72,9 @@ export default async function PropiedadDetallePage({
           />
 
           <PropertyPublishabilityPanel summary={publishability} />
+          {session.user.role === "TENANT_ADMIN" && (
+            <PropertyDeletionPanel key={id} property={property} />
+          )}
         </div>
       </PropertyPageShell>
     );

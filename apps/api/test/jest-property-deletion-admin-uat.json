@@ -1,0 +1,13 @@
+{
+  "moduleFileExtensions": ["js", "json", "ts"],
+  "rootDir": "..",
+  "testEnvironment": "node",
+  "testMatch": [
+    "<rootDir>/test/property-deletion-admin.uat-spec.ts",
+    "<rootDir>/test/property-deletion-admin-uat-duration.spec.ts"
+  ],
+  "setupFiles": ["<rootDir>/test/property-deletion-postgres.setup.ts"],
+  "moduleNameMapper": { "^(\\.{1,2}/.*)\\.js$": "$1" },
+  "transform": { "^.+\\.(t|j)s$": "ts-jest" },
+  "testTimeout": 3900000
+}

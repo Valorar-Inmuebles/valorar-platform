@@ -10,6 +10,7 @@ import { PropertyFeatureModule } from './modules/property-feature/property-featu
 import { PropertyImageModule } from './modules/property-image/property-image.module';
 import { PropertyListingModule } from './modules/property-listing/property-listing.module';
 import { PropertyModule } from './modules/property/property.module';
+import { PropertyPermanentDeletionModule } from './modules/property-permanent-deletion/property-permanent-deletion.module';
 import { PropertyPriceModule } from './modules/property-price/property-price.module';
 import { StorageModule } from './modules/storage/storage.module';
 import { AdminDashboardModule } from './modules/admin-dashboard/admin-dashboard.module';
@@ -37,6 +38,7 @@ import { RentalReminderModule } from './modules/rental-reminder/rental-reminder.
     UserModule,
     PlatformTenantModule,
     StorageModule,
+    PropertyPermanentDeletionModule,
     PropertyModule,
     PropertyListingModule,
     PropertyPriceModule,

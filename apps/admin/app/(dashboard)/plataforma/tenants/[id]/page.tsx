@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { TenantDetailHeader } from "@/components/platform/tenant-detail-header";
+import { TenantDeletionConfiguration } from "@/components/platform/tenant-deletion-configuration";
 import { ApiErrorPanel } from "@/components/shared/api-error-panel";
 import { PageShell } from "@/components/shared/page-shell";
 import { getPlatformTenant } from "@/lib/api/platform-tenants";
@@ -32,6 +33,7 @@ export default async function PlataformaTenantDetailPage({
         ]}
       >
         <TenantDetailHeader tenant={tenant} />
+        <TenantDeletionConfiguration key={id} tenantId={id} />
       </PageShell>
     );
   } catch (error) {
