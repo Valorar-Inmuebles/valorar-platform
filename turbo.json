@@ -1,8 +1,15 @@
 {
   "$schema": "https://turborepo.dev/schema.json",
   "ui": "tui",
+  "globalPassThroughEnv": [
+    "PROPERTY_RETIREMENT_SECRET",
+    "PROPERTY_WEB_SECRET_*"
+  ],
   "globalEnv": [
     "TENANT_ID",
+    "PROPERTY_WEB_SITE_ID",
+    "PROPERTY_WEB_DEPLOYMENT_ID",
+    "PROPERTY_WEB_WORKER_ENABLED",
     "NEXT_PUBLIC_SITE_URL",
     "PUBLIC_COMPANY_NAME",
     "PUBLIC_SITE_DESCRIPTION",

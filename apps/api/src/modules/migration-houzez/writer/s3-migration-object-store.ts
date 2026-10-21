@@ -14,6 +14,7 @@ import type {
   MigrationObjectStore,
   PutObjectResult,
 } from './migration-object-store';
+import { assertLegacyStorageKey } from '../../storage/controlled-namespace';
 
 export type S3MigrationObjectStoreConfig = {
   client: S3Client;
@@ -63,6 +64,7 @@ export function createS3MigrationObjectStore(
       body: Buffer;
       contentType: string;
     }): Promise<PutObjectResult> {
+      assertLegacyStorageKey(input.key);
       let preexisting = false;
       try {
         await config.client.send(
@@ -87,6 +89,7 @@ export function createS3MigrationObjectStore(
     },
 
     async deleteObject(key: string): Promise<void> {
+      assertLegacyStorageKey(key);
       await config.client.send(
         new DeleteObjectCommand({ Bucket: config.bucket, Key: key }),
       );

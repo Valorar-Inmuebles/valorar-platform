@@ -6,7 +6,7 @@ import type {
   PropertyType,
   Currency,
 } from "@repo/shared-types";
-import { apiFetch } from "@/lib/api/client";
+import { apiFetch, ApiRequestError } from "@/lib/api/client";
 import { isDevelopmentProperty } from "@/lib/inventory/is-development-property";
 import { getTenantId } from "@/lib/tenant/get-tenant-id";
 import type { PropertyListFilters } from "@/lib/url/search-params";
@@ -30,7 +30,9 @@ export type PublicFeaturedPropertiesResult = {
   unavailable?: boolean;
 };
 
-function emptyListResponse(filters: PropertyListFilters): PublicPropertiesResult {
+function emptyListResponse(
+  filters: PropertyListFilters,
+): PublicPropertiesResult {
   return {
     ...EMPTY_LIST_RESPONSE,
     meta: {
@@ -226,8 +228,9 @@ export async function getPropertyBySlug(
       `/public/properties/${encodeURIComponent(slug)}?${params.toString()}`,
       { revalidate: 300 },
     );
-  } catch {
-    return null;
+  } catch (error) {
+    if (error instanceof ApiRequestError && error.status === 404) return null;
+    throw error;
   }
 }
 
@@ -249,18 +252,13 @@ export async function getAllPublicPropertySlugs(): Promise<string[]> {
     params.set("page", String(page));
     params.set("limit", String(limit));
 
-    try {
-      const response = await apiFetch<PublicPropertyListResponse>(
-        `/public/properties?${params.toString()}`,
-        { revalidate: 3600 },
-      );
-
-      slugs.push(...response.data.map((property) => property.slug));
-      totalPages = response.meta.totalPages;
-      page += 1;
-    } catch {
-      break;
-    }
+    const response = await apiFetch<PublicPropertyListResponse>(
+      `/public/properties?${params.toString()}`,
+      { revalidate: 3600 },
+    );
+    slugs.push(...response.data.map((property) => property.slug));
+    totalPages = response.meta.totalPages;
+    page += 1;
   }
 
   return slugs;

@@ -8,7 +8,12 @@ import {
   Post,
   Query,
   UseGuards,
+  UseInterceptors,
+  UploadedFile,
+  Headers,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { MAX_PROPERTY_IMAGE_FILE_SIZE_BYTES } from '../../storage/storage.constants';
 import {
   ApiBadRequestResponse,
   ApiBody,
@@ -40,6 +45,29 @@ import { PropertyImageService } from '../services/property-image.service';
 @Controller('property-images')
 export class PropertyImageController {
   constructor(private readonly propertyImageService: PropertyImageService) {}
+
+  @Post('upload-controlled/:propertyId')
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: MAX_PROPERTY_IMAGE_FILE_SIZE_BYTES, files: 1 },
+    }),
+  )
+  @ApiOperation({
+    summary: 'Upload an image through the controlled ownership channel',
+  })
+  uploadControlled(
+    @CurrentTenant() tenantId: string,
+    @Param('propertyId') propertyId: string,
+    @Headers('idempotency-key') operationKey: string,
+    @UploadedFile() file: { buffer: Buffer; mimetype: string },
+  ) {
+    return this.propertyImageService.uploadControlled(
+      tenantId,
+      propertyId,
+      operationKey,
+      file,
+    );
+  }
 
   @Post('upload-url')
   @ApiOperation({ summary: 'Create a signed upload URL for a property image' })
@@ -148,7 +176,8 @@ export class PropertyImageController {
 
   @Delete(':id')
   @ApiOperation({
-    summary: 'Delete a property image and remove the file from storage',
+    summary:
+      'Unlink a property image; retain the storage object for coordinated cleanup',
   })
   @ApiParam({ name: 'id', type: String })
   @ApiOkResponse({

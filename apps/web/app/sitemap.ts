@@ -3,7 +3,7 @@ import { getSiteConfig } from "@/config/site";
 import { getAllPublicPropertySlugs } from "@/lib/api/public-property";
 import { STATIC_SITEMAP_ROUTES } from "@/lib/seo/sitemap-routes";
 
-export const revalidate = 3600;
+export const dynamic = "force-dynamic";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const { siteUrl } = getSiteConfig();

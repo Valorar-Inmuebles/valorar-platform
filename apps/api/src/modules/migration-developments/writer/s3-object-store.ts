@@ -1,3 +1,4 @@
+import { assertLegacyStorageKey } from '../../storage/controlled-namespace';
 import {
   DeleteObjectCommand,
   HeadBucketCommand,
@@ -77,6 +78,7 @@ export function createS3MigrationObjectStore(
       contentType: string;
       metadata?: Record<string, string>;
     }): Promise<PutObjectResult> {
+      assertLegacyStorageKey(input.key);
       const head = await store.headObject(input.key);
       if (head.exists) {
         return { wrote: false, preexisting: true };
@@ -126,6 +128,7 @@ export function createS3MigrationObjectStore(
     },
 
     async deleteObject(key: string): Promise<boolean> {
+      assertLegacyStorageKey(key);
       try {
         await config.client.send(
           new DeleteObjectCommand({ Bucket: config.bucket, Key: key }),

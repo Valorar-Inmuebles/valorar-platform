@@ -1,5 +1,6 @@
 import { DeleteObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getStorageConfig } from '../../storage/storage.config';
+import { assertLegacyStorageKey } from '../../storage/controlled-namespace';
 
 /**
  * DeleteObject wrapper — ONLY imported by the execute path.
@@ -25,6 +26,7 @@ export function createCleanupR2Deleter(): CleanupR2Deleter {
 
   return {
     async deleteObject(storageKey: string): Promise<void> {
+      assertLegacyStorageKey(storageKey);
       await client.send(
         new DeleteObjectCommand({ Bucket: bucket, Key: storageKey }),
       );

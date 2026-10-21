@@ -60,7 +60,7 @@ export async function generateMetadata({
   });
 }
 
-export const revalidate = 60;
+export const dynamic = "force-dynamic";
 
 function PropertiesListFallback() {
   return (
@@ -82,6 +82,7 @@ async function PropertiesResults({
   return (
     <>
       <PropertyResultsCount total={meta.total} />
+      {!unavailable && <span hidden data-property-publication="list" />}
 
       <div className="mt-6">
         {unavailable ? (
@@ -129,10 +130,7 @@ export default async function PropertiesPage({
   return (
     <SiteContainer className="py-10 md:py-14">
       <Breadcrumbs
-        items={[
-          { label: "Inicio", href: "/" },
-          { label: "Propiedades" },
-        ]}
+        items={[{ label: "Inicio", href: "/" }, { label: "Propiedades" }]}
       />
 
       <header className="mt-6">

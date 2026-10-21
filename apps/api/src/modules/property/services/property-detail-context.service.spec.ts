@@ -290,6 +290,7 @@ describe('PropertyDetailContextService', () => {
         properties,
         undefined as never,
         undefined as never,
+        undefined as never,
       );
       const featureService = new PropertyFeatureAssignmentService(
         new PropertyFeatureAssignmentRepository(prisma as never),

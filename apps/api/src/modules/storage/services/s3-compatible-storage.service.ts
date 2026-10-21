@@ -4,7 +4,13 @@ import {
   S3Client,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
-import { Injectable } from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
+import { createHash } from 'node:crypto';
+import {
+  storageDigest,
+  type ControlledUploadPort,
+  type StorageBackendIdentity,
+} from '../property-storage.types';
 import { SIGNED_UPLOAD_URL_EXPIRES_SECONDS } from '../storage.constants';
 import { getStorageConfig, isStorageConfigured } from '../storage.config';
 import type {
@@ -13,10 +19,13 @@ import type {
 } from '../storage.interface';
 
 @Injectable()
-export class S3CompatibleStorageService implements StorageService {
+export class S3CompatibleStorageService
+  implements StorageService, ControlledUploadPort
+{
   private client: S3Client | null = null;
   private bucket: string | null = null;
   private publicUrlBase: string | null = null;
+  private backend: StorageBackendIdentity | null = null;
 
   private ensureClient(): {
     client: S3Client;
@@ -34,9 +43,16 @@ export class S3CompatibleStorageService implements StorageService {
           secretAccessKey: config.secretAccessKey,
         },
         forcePathStyle: true,
+        maxAttempts: 1,
       });
       this.bucket = config.bucket;
       this.publicUrlBase = config.publicUrl;
+      this.backend = {
+        backendId: storageDigest(
+          JSON.stringify([new URL(config.endpoint).href, config.bucket]),
+        ),
+        namespace: config.bucket,
+      };
     }
 
     return {
@@ -50,6 +66,8 @@ export class S3CompatibleStorageService implements StorageService {
     storageKey: string,
     mimeType: string,
   ): Promise<SignedUploadUrlResult> {
+    if (storageKey.startsWith('owned-v1/'))
+      throw new ConflictException('El objeto requiere upload controlado.');
     const { client, bucket, publicUrlBase } = this.ensureClient();
 
     const command = new PutObjectCommand({
@@ -75,7 +93,10 @@ export class S3CompatibleStorageService implements StorageService {
       return this.buildPublicUrl(storageKey, publicUrlBase);
     }
 
-    const publicUrl = process.env.STORAGE_PUBLIC_URL?.trim()?.replace(/\/$/, '');
+    const publicUrl = process.env.STORAGE_PUBLIC_URL?.trim()?.replace(
+      /\/$/,
+      '',
+    );
     if (!publicUrl) {
       throw new Error('Storage public URL is not configured');
     }
@@ -84,6 +105,8 @@ export class S3CompatibleStorageService implements StorageService {
   }
 
   async deleteObject(storageKey: string): Promise<void> {
+    if (storageKey.startsWith('owned-v1/'))
+      throw new ConflictException('El objeto requiere eliminación coordinada.');
     const { client, bucket } = this.ensureClient();
 
     await client.send(
@@ -92,6 +115,44 @@ export class S3CompatibleStorageService implements StorageService {
         Key: storageKey,
       }),
     );
+  }
+
+  describeBackend(): StorageBackendIdentity {
+    this.ensureClient();
+    return { ...this.backend! };
+  }
+
+  async putCreateOnly(storageKey: string, body: Buffer, mimeType: string) {
+    if (!/^owned-v1\/[a-f0-9-]{36}\.(jpg|png|webp|gif)$/.test(storageKey))
+      throw new ConflictException('Key controlada inválida.');
+    const { client, bucket } = this.ensureClient();
+    const result = await client.send(
+      new PutObjectCommand({
+        Bucket: bucket,
+        Key: storageKey,
+        Body: body,
+        ContentType: mimeType,
+        ContentLength: body.length,
+        ContentMD5: createHash('md5').update(body).digest('base64'),
+        IfNoneMatch: '*',
+      }),
+    );
+    if (!result.ETag || !result.$metadata.requestId)
+      throw new ConflictException('Recibo de storage incompleto.');
+    return {
+      ...this.describeBackend(),
+      storageKey,
+      contentDigest: storageDigest(body),
+      createOnly: true as const,
+      generation: result.VersionId ?? `immutable-key:${storageKey}`,
+      receiptDigest: storageDigest(
+        JSON.stringify([
+          result.$metadata.requestId,
+          result.ETag,
+          result.VersionId ?? null,
+        ]),
+      ),
+    };
   }
 
   private buildPublicUrl(storageKey: string, publicUrlBase: string): string {

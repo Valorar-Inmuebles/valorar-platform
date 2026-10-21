@@ -9,7 +9,8 @@
     "start": "next start",
     "lint": "eslint --max-warnings 0",
     "check-types": "next typegen && tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:property-retirement:http": "node scripts/test-property-retirement-http.mjs"
   },
   "dependencies": {
     "@repo/icons": "*",

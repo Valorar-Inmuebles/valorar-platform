@@ -1,8 +1,11 @@
-import {
-  Prisma,
-  PropertyListingStatus,
-} from '../generated/prisma/client';
+import { Prisma, PropertyListingStatus } from '../generated/prisma/client';
 import type { PrismaClient } from '../generated/prisma/client';
+import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import {
+  imageLocatorDigest,
+  storageDigest,
+} from '../src/modules/storage/property-storage.types';
 import { DEMO_TENANT_SLUG } from './seed-data';
 import {
   daysAgo,
@@ -37,8 +40,7 @@ function buildListingUpdateData(
     isFeatured: listing.isFeatured ?? false,
     publishedAt: resolvePublishedAt(listing),
     closedAt: null,
-    expensesAmount:
-      listing.expenses != null ? listing.expenses.amount : null,
+    expensesAmount: listing.expenses != null ? listing.expenses.amount : null,
     expensesCurrency: listing.expenses?.currency ?? null,
   };
 }
@@ -55,8 +57,7 @@ function buildListingCreateData(
     status: PropertyListingStatus.ACTIVE,
     isFeatured: listing.isFeatured ?? false,
     publishedAt: resolvePublishedAt(listing),
-    expensesAmount:
-      listing.expenses != null ? listing.expenses.amount : null,
+    expensesAmount: listing.expenses != null ? listing.expenses.amount : null,
     expensesCurrency: listing.expenses?.currency ?? null,
   };
 }
@@ -119,23 +120,45 @@ async function syncPropertyImages(
   propertyId: string,
   spec: DemoPropertySpec,
 ): Promise<number> {
-  await prisma.propertyImage.deleteMany({
-    where: { propertyId, tenantId },
-  });
-
   const images = resolveDemoImagePaths(spec.slug, spec.imageAsset);
-
-  await prisma.propertyImage.createMany({
-    data: images.map((image) => ({
-      tenantId,
-      propertyId,
-      storageKey: image.storageKey,
-      url: image.url,
-      altText: image.altText,
-      mimeType: 'image/webp',
-      sortOrder: image.sortOrder,
-      isCover: image.isCover,
-    })),
+  // Only new records from this checked-in manifest receive source evidence.
+  // Read assets before the transaction; no storage provider is contacted.
+  const evidence = await Promise.all(
+    images.map(async (image) =>
+      storageDigest(
+        await readFile(
+          resolve(__dirname, '../../web/public', image.url.slice(1)),
+        ),
+      ),
+    ),
+  );
+  await prisma.$transaction(async (tx) => {
+    await tx.propertyImage.deleteMany({ where: { propertyId, tenantId } });
+    for (const [index, image] of images.entries()) {
+      const created = await tx.propertyImage.create({
+        data: {
+          tenantId,
+          propertyId,
+          storageKey: image.storageKey,
+          url: image.url,
+          altText: image.altText,
+          mimeType: 'image/webp',
+          sortOrder: image.sortOrder,
+          isCover: image.isCover,
+        },
+      });
+      await tx.propertyImageProvenance.create({
+        data: {
+          imageId: created.id,
+          tenantId,
+          propertyId,
+          classification: 'STATIC_DEMO',
+          locatorDigest: imageLocatorDigest(created.storageKey, created.url),
+          sourceRef: `seed-demo-v1:${spec.slug}`,
+          evidenceDigest: evidence[index],
+        },
+      });
+    }
   });
 
   return images.length;
@@ -214,6 +237,12 @@ async function syncProperty(
   const updatedAt =
     spec.updatedDaysAgo != null ? daysAgo(spec.updatedDaysAgo) : undefined;
 
+  // Native upsert runs BEFORE INSERT guards even for the update branch. Keep
+  // the existing logical ID; a retired slug has no root and still fails in DB.
+  const existing = await prisma.property.findUnique({
+    where: { tenantId_slug: { tenantId, slug: spec.slug } },
+    select: { id: true },
+  });
   const property = await prisma.property.upsert({
     where: {
       tenantId_slug: { tenantId, slug: spec.slug },
@@ -245,6 +274,7 @@ async function syncProperty(
       ...(updatedAt ? { updatedAt } : {}),
     },
     create: {
+      ...(existing ? { id: existing.id } : {}),
       tenantId,
       createdById,
       slug: spec.slug,

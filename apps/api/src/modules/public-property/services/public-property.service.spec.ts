@@ -46,6 +46,7 @@ import type { PublicPropertyRepository } from '../repositories/public-property.r
 describe('PublicPropertyService priceless RESERVED', () => {
   const repository = {
     findBySlugPublic: jest.fn(),
+    findRetiredSlug: jest.fn(),
     findManyPublic: jest.fn(),
     findFeaturedPublic: jest.fn(),
   };
@@ -56,6 +57,23 @@ describe('PublicPropertyService priceless RESERVED', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+  });
+
+  it('distinguishes own retired slug from absent or foreign slug without returning property data', async () => {
+    repository.findBySlugPublic.mockResolvedValue(null);
+    repository.findRetiredSlug.mockResolvedValue({ id: 'reservation' });
+    await expect(service.findBySlug('gone', 'tenant')).rejects.toMatchObject({
+      status: 410,
+      response: { code: 'PROPERTY_GONE', message: 'Propiedad retirada' },
+    });
+    expect(repository.findRetiredSlug).toHaveBeenCalledWith('tenant', 'gone');
+    repository.findRetiredSlug.mockResolvedValue(null);
+    await expect(service.findBySlug('gone', 'other')).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    await expect(service.findBySlug('never', 'tenant')).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
   });
 
   it('serializes RESERVED property without primary price as nulls', async () => {

@@ -80,6 +80,9 @@ function setup(initial: Record<string, any> = {}) {
     return entity;
   };
   const prisma: any = {
+    propertyIdentityReservation: {
+      findMany: op('propertyIdentityReservation.findMany', () => []),
+    },
     property: {
       create: op('property.create', apply),
       findMany: op('property.findMany', () => []),

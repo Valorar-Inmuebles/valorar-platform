@@ -37,16 +37,19 @@ export function generateMetadata(): Metadata {
   });
 }
 
-export const revalidate = 300;
+export const dynamic = "force-dynamic";
 
 async function FeaturedSection() {
   const { data: properties, unavailable } = await getFeaturedProperties(3);
 
   return (
-    <FeaturedPropertiesSection
-      properties={properties}
-      unavailable={unavailable}
-    />
+    <>
+      {!unavailable && <span hidden data-property-publication="featured" />}
+      <FeaturedPropertiesSection
+        properties={properties}
+        unavailable={unavailable}
+      />
+    </>
   );
 }
 
@@ -54,10 +57,13 @@ async function RecentSection() {
   const { data: properties, unavailable } = await getRecentProperties(8);
 
   return (
-    <RecentPropertiesSection
-      properties={properties}
-      unavailable={unavailable}
-    />
+    <>
+      {!unavailable && <span hidden data-property-publication="recent" />}
+      <RecentPropertiesSection
+        properties={properties}
+        unavailable={unavailable}
+      />
+    </>
   );
 }
 

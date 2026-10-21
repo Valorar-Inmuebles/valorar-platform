@@ -1,4 +1,4 @@
-import { Controller, Get, Param, Query } from '@nestjs/common';
+import { Controller, Get, Header, Param, Query } from '@nestjs/common';
 import {
   ApiNotFoundResponse,
   ApiOkResponse,
@@ -68,6 +68,7 @@ export class PublicPropertyController {
   }
 
   @Get(':slug')
+  @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Get a publishable property by slug' })
   @ApiParam({ name: 'slug', type: String })
   @ApiQuery({ name: 'tenantId', required: true, type: String })

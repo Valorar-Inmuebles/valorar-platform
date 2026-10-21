@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { createHash } from 'node:crypto';
 import {
   Currency,
   Prisma,
@@ -99,6 +100,24 @@ export type FeaturedListingRecord = Prisma.PropertyListingGetPayload<{
 @Injectable()
 export class PublicPropertyRepository {
   constructor(private readonly prisma: PrismaService) {}
+
+  findRetiredSlug(tenantId: string, slug: string) {
+    return this.prisma.propertyIdentityReservation.findFirst({
+      where: {
+        tenantId,
+        kind: 'SLUG',
+        namespace: '',
+        identityValue: slug,
+        identityDigest: createHash('sha256')
+          .update(`property-identity-v1:SLUG::${slug}`)
+          .digest('hex'),
+        state: 'RETIRED',
+        tenant: { status: 'ACTIVE' },
+        operation: { dbDeletedAt: { not: null } },
+      },
+      select: { id: true },
+    });
+  }
 
   findManyPublic(
     tenantId: string,

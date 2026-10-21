@@ -52,6 +52,9 @@ describe('generated slug reservation', () => {
         Promise.resolve(data),
       );
     const repository = new PropertyRepository({
+      propertyIdentityReservation: {
+        findMany: jest.fn().mockResolvedValue([]),
+      },
       property: { findMany, create },
     } as never);
     const result = await repository.createWithGeneratedSlug(data);
@@ -73,6 +76,9 @@ describe('generated slug reservation', () => {
       return data;
     });
     const repository = new PropertyRepository({
+      propertyIdentityReservation: {
+        findMany: jest.fn().mockResolvedValue([]),
+      },
       property: { findMany, create },
     } as never);
     const results = await Promise.all([
@@ -99,6 +105,9 @@ describe('generated slug reservation', () => {
   ])('does not retry another constraint or uncertain write', async (error) => {
     const create = jest.fn().mockRejectedValue(error);
     const repository = new PropertyRepository({
+      propertyIdentityReservation: {
+        findMany: jest.fn().mockResolvedValue([]),
+      },
       property: { findMany: jest.fn().mockResolvedValue([]), create },
     } as never);
     await expect(repository.createWithGeneratedSlug(data)).rejects.toBe(error);
@@ -107,6 +116,9 @@ describe('generated slug reservation', () => {
   it('bounds contention retries and keeps the explicit-slug create path unchanged', async () => {
     const create = jest.fn().mockRejectedValue(conflict());
     const repository = new PropertyRepository({
+      propertyIdentityReservation: {
+        findMany: jest.fn().mockResolvedValue([]),
+      },
       property: { findMany: jest.fn().mockResolvedValue([]), create },
     } as never);
     await expect(repository.createWithGeneratedSlug(data)).rejects.toThrow(

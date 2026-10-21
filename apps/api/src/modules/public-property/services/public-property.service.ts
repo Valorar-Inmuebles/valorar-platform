@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { GoneException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   PropertyImage,
   PropertyListing,
@@ -111,6 +111,11 @@ export class PublicPropertyService {
     );
 
     if (!property) {
+      if (await this.publicPropertyRepository.findRetiredSlug(tenantId, slug))
+        throw new GoneException({
+          code: 'PROPERTY_GONE',
+          message: 'Propiedad retirada',
+        });
       throw new NotFoundException(
         `Public property with slug "${slug}" not found`,
       );

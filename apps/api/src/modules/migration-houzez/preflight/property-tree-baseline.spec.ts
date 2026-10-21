@@ -27,6 +27,7 @@ function mockPrisma(input?: {
     sourceId: string;
     entityType: string;
     migrationBatchId: string;
+    propertyDeletionOperationId?: string | null;
   }>;
   listings?: Array<{ id: string; propertyId: string }>;
   pricesByListing?: Record<string, number>;
@@ -128,6 +129,7 @@ function consistentPilotMocks(extra?: {
     sourceId: string;
     entityType: string;
     migrationBatchId: string;
+    propertyDeletionOperationId?: string | null;
   }>;
   listings?: Array<{ id: string; propertyId: string }>;
   pricesByListing?: Record<string, number>;
@@ -239,6 +241,32 @@ describe('property-tree-baseline', () => {
     expect(
       result.blockers.some((b) => b.code === 'UNTRACED_PROPERTIES_PRESENT'),
     ).toBe(true);
+  });
+
+  it('retains a valid living baseline alongside durable retired source refs', async () => {
+    const result = await evaluatePropertyTreeBaseline({
+      tenantId: TENANT,
+      prisma: consistentPilotMocks({
+        propertyRefs: [
+          {
+            entityId: PILOT_PROPERTY_ID,
+            sourceId: '5312',
+            entityType: 'property',
+            migrationBatchId: 'pilot',
+          },
+          {
+            entityId: 'retired-property',
+            sourceId: '9999',
+            entityType: 'property',
+            migrationBatchId: 'old-batch',
+            propertyDeletionOperationId: 'verified-retirement',
+          },
+        ],
+      }),
+    });
+    expect(result.mode).toBe('post-pilot-controlled');
+    expect(result.blockers).toEqual([]);
+    expect(result.tracedPropertyCount).toBe(1);
   });
 
   it('blocks when pilot WP 5312 is inconsistent', async () => {

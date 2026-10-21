@@ -1,15 +1,17 @@
 import { notFound, redirect } from "next/navigation";
 import { createPageMetadata } from "@/lib/seo/metadata";
-import { buildLandingPath, parseLandingSegments } from "@/lib/seo/landing-routes";
+import {
+  buildLandingPath,
+  parseLandingSegments,
+} from "@/lib/seo/landing-routes";
 import { resolveLandingRedirect } from "@/lib/seo/resolve-landing-redirect";
+export const dynamic = "force-dynamic";
 
 type ExplorarLandingPageProps = {
   params: Promise<{ segments: string[] }>;
 };
 
-export async function generateMetadata({
-  params,
-}: ExplorarLandingPageProps) {
+export async function generateMetadata({ params }: ExplorarLandingPageProps) {
   const { segments } = await params;
   const parsed = parseLandingSegments(segments);
 

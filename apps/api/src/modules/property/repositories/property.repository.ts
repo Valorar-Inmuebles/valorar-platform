@@ -3,6 +3,10 @@ import { propertySlugCandidate } from '@repo/property-rules';
 import { Prisma, Property } from '../../../../generated/prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { propertyInclude } from '../utils/property-location';
+import {
+  propertyIdentityConflict,
+  throwPropertyIdentityConflict,
+} from './property-identity-error';
 
 export type CreatePropertyData = Prisma.PropertyUncheckedCreateInput;
 
@@ -24,10 +28,12 @@ export class PropertyRepository {
   constructor(private readonly prisma: PrismaService) {}
 
   create(data: CreatePropertyData): Promise<PropertyRecord> {
-    return this.prisma.property.create({
-      data,
-      include: propertyInclude,
-    });
+    return this.prisma.property
+      .create({
+        data,
+        include: propertyInclude,
+      })
+      .catch(throwPropertyIdentityConflict);
   }
 
   async createWithGeneratedSlug(
@@ -44,6 +50,16 @@ export class PropertyRepository {
       select: { slug: true },
     });
     const used = new Set(existing.map((property) => property.slug));
+    const reserved = await this.prisma.propertyIdentityReservation.findMany({
+      where: {
+        tenantId: data.tenantId,
+        kind: 'SLUG',
+        namespace: '',
+        identityValue: { startsWith: base.slice(0, 100) },
+      },
+      select: { identityValue: true },
+    });
+    for (const row of reserved) used.add(row.identityValue);
     let ordinal = 1;
     for (let attempt = 0; attempt < 20; attempt++) {
       while (used.has(propertySlugCandidate(base, ordinal))) ordinal++;
@@ -51,6 +67,12 @@ export class PropertyRepository {
       try {
         return await this.create({ ...data, slug });
       } catch (error) {
+        if (
+          propertyIdentityConflict(error) === 'PROPERTY_IDENTITY_RESERVED_SLUG'
+        ) {
+          used.add(slug);
+          continue;
+        }
         // Do not retry internalCode conflicts, foreign keys or uncertain writes.
         if (
           !(error instanceof Prisma.PrismaClientKnownRequestError) ||
@@ -216,7 +238,7 @@ export class PropertyRepository {
       ) {
         return null;
       }
-      throw error;
+      throwPropertyIdentityConflict(error);
     }
   }
 

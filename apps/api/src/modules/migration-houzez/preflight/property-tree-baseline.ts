@@ -53,6 +53,7 @@ export type PropertyTreeBaselinePrisma = {
         sourceId: string;
         entityType: string;
         migrationBatchId: string;
+        propertyDeletionOperationId?: string | null;
       }>
     >;
   };
@@ -179,13 +180,19 @@ export async function evaluatePropertyTreeBaseline(input: {
   });
   const propertyIds = new Set(properties.map((p) => p.id));
 
-  const propertyRefs = await input.prisma.migrationSourceRef.findMany({
+  const allPropertyRefs = await input.prisma.migrationSourceRef.findMany({
     where: {
       tenantId,
       sourceSystem: HOUZEZ_SOURCE_SYSTEM,
       entityType: 'property',
     },
   });
+
+  // Retired origins remain discoverable for per-source idempotency, but are not
+  // orphan corruption of the living tree. SQL validates the retirement linkage.
+  const propertyRefs = allPropertyRefs.filter(
+    (ref) => !ref.propertyDeletionOperationId,
+  );
 
   const refsByEntityId = new Map(propertyRefs.map((r) => [r.entityId, r]));
   const untraced = [...propertyIds].filter((id) => !refsByEntityId.has(id));

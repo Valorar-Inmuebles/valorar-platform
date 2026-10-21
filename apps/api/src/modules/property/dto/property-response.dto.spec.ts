@@ -23,6 +23,8 @@ function baseProperty(
   return {
     id: 'prop-1',
     tenantId: 'tenant-1',
+    pendingDeletionOperationId: null,
+    contractHistoryTrackedSince: null,
     createdById: 'user-1',
     assignedToId: 'user-2',
     slug: 'depto-demo',

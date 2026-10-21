@@ -3,9 +3,7 @@ const DEFAULT_REVALIDATE_SECONDS = 300;
 
 export function getApiBaseUrl(): string {
   return (
-    process.env.NEXT_PUBLIC_API_URL ??
-    process.env.API_URL ??
-    DEFAULT_API_URL
+    process.env.NEXT_PUBLIC_API_URL ?? process.env.API_URL ?? DEFAULT_API_URL
   );
 }
 
@@ -13,12 +11,19 @@ type ApiFetchOptions = RequestInit & {
   revalidate?: number;
 };
 
+export class ApiRequestError extends Error {
+  constructor(readonly status: number) {
+    super(`API request failed: ${status}`);
+  }
+}
+
 export async function apiFetch<T>(
   path: string,
   options: ApiFetchOptions = {},
 ): Promise<T> {
   const { revalidate = DEFAULT_REVALIDATE_SECONDS, ...init } = options;
   const url = `${getApiBaseUrl()}${path}`;
+  const inventory = path.startsWith("/public/properties");
 
   const response = await fetch(url, {
     ...init,
@@ -26,11 +31,18 @@ export async function apiFetch<T>(
       Accept: "application/json",
       ...init.headers,
     },
-    next: { revalidate },
+    cache: inventory ? "no-store" : init.cache,
+    next: inventory
+      ? {
+          tags: [
+            `property-inventory:${new URL(url).searchParams.get("tenantId") ?? ""}`,
+          ],
+        }
+      : { revalidate },
   });
 
   if (!response.ok) {
-    throw new Error(`API request failed: ${response.status} ${response.statusText}`);
+    throw new ApiRequestError(response.status);
   }
 
   return response.json() as Promise<T>;

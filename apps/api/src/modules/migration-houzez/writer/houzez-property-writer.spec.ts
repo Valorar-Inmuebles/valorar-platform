@@ -34,6 +34,7 @@ class FakeWriterPrisma implements WriterPrisma {
   failOn: string | null = null;
   uniqueOnCreate = false;
   schemaAvailable = true;
+  identityUnavailable = false;
 
   migrationSourceRef = {
     findUnique: (args: unknown) => {
@@ -83,6 +84,7 @@ class FakeWriterPrisma implements WriterPrisma {
 
   private tx(): WriterPrismaTx {
     return {
+      $queryRawUnsafe: () => Promise.resolve([]),
       property: {
         create: (args: unknown) => {
           if (this.failOn === 'property') {
@@ -160,7 +162,16 @@ class FakeWriterPrisma implements WriterPrisma {
       refs: new Map(this.refs),
     };
     try {
-      return await fn(this.tx());
+      return await fn({
+        ...this.tx(),
+        $queryRawUnsafe: () => {
+          if (this.identityUnavailable)
+            return Promise.reject(
+              new Error('PROPERTY_IDENTITY_RESERVED_SOURCE'),
+            );
+          return Promise.resolve([]);
+        },
+      });
     } catch (error) {
       this.properties = snapshot.properties;
       this.listings = snapshot.listings;
@@ -459,6 +470,20 @@ describe('writeOneHouzezProperty', () => {
     expect(report.wrote).toBe(false);
     expect(report.error).toBe('SOURCE_ALREADY_IMPORTED');
     expect(store.objects.size).toBe(0);
+  });
+
+  it('rejects a tombstone or unresolved import claim before any storage write or compensation', async () => {
+    prisma.identityUnavailable = true;
+    const put = jest.spyOn(store, 'putObject');
+    const remove = jest.spyOn(store, 'deleteObject');
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const report = await runHappy();
+      expect(report.error).toBe('PROPERTY_IDENTITY_UNAVAILABLE');
+      expect(report.wrote).toBe(false);
+    }
+    expect(prisma.properties).toHaveLength(0);
+    expect(put).not.toHaveBeenCalled();
+    expect(remove).not.toHaveBeenCalled();
   });
 
   it('treats concurrent unique violation as already imported and rolls back', async () => {

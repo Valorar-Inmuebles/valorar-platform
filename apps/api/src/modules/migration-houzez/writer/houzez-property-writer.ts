@@ -67,6 +67,7 @@ export type ImportReport = {
 };
 
 export type WriterPrismaTx = {
+  $queryRawUnsafe: (query: string, ...values: unknown[]) => Promise<unknown>;
   property: {
     create: (args: unknown) => Promise<{ id: string }>;
   };
@@ -458,6 +459,38 @@ export async function writeOneHouzezProperty(input: {
     return report;
   }
 
+  const tenantId = input.owner.tenantId;
+  const propertyId = newId();
+  const claimToken = crypto.randomUUID();
+  try {
+    await input.prisma.$transaction(async (tx) => {
+      for (const [kind, namespace, value] of [
+        ['PROPERTY_ID', '', propertyId],
+        ['SLUG', '', input.transform.property.slug],
+        ['SOURCE', HOUZEZ_SOURCE_SYSTEM, String(wpId)],
+      ]) {
+        await tx.$queryRawUnsafe(
+          'SELECT property_identity_acquire($1,$2,$3,$4,$5,$6)',
+          tenantId,
+          propertyId,
+          kind,
+          namespace,
+          value,
+          claimToken,
+        );
+      }
+    });
+  } catch {
+    const report = baseReport();
+    report.error = 'PROPERTY_IDENTITY_UNAVAILABLE';
+    report.blockers.push({
+      code: report.error,
+      message:
+        'Identity is reserved or cannot be safely claimed. No storage writes were started.',
+    });
+    return report;
+  }
+
   let uploadedKeys: string[] = [];
   let skippedPreexistingKeys: string[] = [];
   try {
@@ -498,9 +531,7 @@ export async function writeOneHouzezProperty(input: {
     return report;
   }
 
-  const tenantId = input.owner.tenantId;
   const userId = input.owner.userId;
-  const propertyId = newId();
   const listingId = newId();
   const priceId = input.transform.price ? newId() : null;
   const featureIds = resolvedFeatureIds(input.catalogs);
@@ -515,6 +546,10 @@ export async function writeOneHouzezProperty(input: {
 
   try {
     await input.prisma.$transaction(async (tx) => {
+      await tx.$queryRawUnsafe(
+        "SELECT set_config('valorar.identity_claim',$1,true)",
+        claimToken,
+      );
       await tx.property.create({
         data: {
           id: propertyId,

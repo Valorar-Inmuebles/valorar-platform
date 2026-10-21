@@ -187,4 +187,8 @@ npm run verify:workspace
 | web | `API_URL` | `http://localhost:3002` |
 | admin | `API_URL` | `http://localhost:3002` |
 
-Los frontends **no** acceden a Prisma; solo consumen HTTP hacia `apps/api`. No hay rewrites ni proxy en Next.js: las llamadas son server-side directas a `API_URL`.
+Los frontends **no** acceden a Prisma; solo consumen HTTP hacia `apps/api`.
+Las llamadas son server-side directas a `API_URL`. Web incorpora `proxy.ts` para
+la comprobación request-time de publicación y respuestas 404/410/503 antes del
+streaming; no actúa como proxy de transporte a la API. Contrato:
+`docs/04-modules/property-web-retirement.md` (E3B.4).

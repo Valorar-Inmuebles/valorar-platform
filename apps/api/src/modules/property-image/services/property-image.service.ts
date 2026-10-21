@@ -14,7 +14,7 @@ import {
 } from '../../storage/storage.constants';
 import { S3CompatibleStorageService } from '../../storage/services/s3-compatible-storage.service';
 import { StorageUploadUrlResponseDto } from '../../storage/dto/storage-upload-url-response.dto';
-import { buildPropertyImageStorageKey } from '../../storage/utils/storage-key.util';
+import { PropertyStorageService } from '../../storage/property-storage.service';
 import { CreatePropertyImageDto } from '../dto/create-property-image.dto';
 import { CreatePropertyImageUploadUrlDto } from '../dto/create-property-image-upload-url.dto';
 import { PropertyImageResponseDto } from '../dto/property-image-response.dto';
@@ -29,6 +29,7 @@ export class PropertyImageService {
     private readonly propertyRepository: PropertyRepository,
     private readonly storageService: S3CompatibleStorageService,
     private readonly listingOperationalTrustService: ListingOperationalTrustService,
+    private readonly propertyStorageService: PropertyStorageService,
   ) {}
 
   async createUploadUrl(
@@ -40,14 +41,29 @@ export class PropertyImageService {
     await this.assertPropertyIsActiveForImage(dto.propertyId, tenantId);
     await this.assertImageLimitNotReached(dto.propertyId, tenantId);
 
-    const storageKey = buildPropertyImageStorageKey(
+    return this.propertyStorageService.issueSigned(
       tenantId,
       dto.propertyId,
       dto.mimeType,
-      dto.filename,
     );
+  }
 
-    return this.storageService.getSignedUploadUrl(storageKey, dto.mimeType);
+  async uploadControlled(
+    tenantId: string,
+    propertyId: string,
+    operationKey: string,
+    file: { buffer: Buffer; mimetype: string },
+  ) {
+    if (!file) throw new BadRequestException('Falta el archivo.');
+    this.assertStorageAvailable();
+    const image = await this.propertyStorageService.upload(
+      tenantId,
+      propertyId,
+      operationKey,
+      file.mimetype,
+      file.buffer,
+    );
+    return PropertyImageResponseDto.fromEntity(image);
   }
 
   async create(
@@ -99,7 +115,7 @@ export class PropertyImageService {
       propertyId,
     });
 
-    return images.map(PropertyImageResponseDto.fromEntity);
+    return images.map((image) => PropertyImageResponseDto.fromEntity(image));
   }
 
   async findOne(
@@ -165,7 +181,7 @@ export class PropertyImageService {
       throw new BadRequestException('Unable to reorder property images');
     }
 
-    return images.map(PropertyImageResponseDto.fromEntity);
+    return images.map((image) => PropertyImageResponseDto.fromEntity(image));
   }
 
   async update(
@@ -228,13 +244,8 @@ export class PropertyImageService {
       throw new NotFoundException(`Property image with id "${id}" not found`);
     }
 
-    if (isStorageConfigured()) {
-      try {
-        await this.storageService.deleteObject(existing.storageKey);
-      } catch {
-        // DB record is already removed; storage cleanup failure should not block the response.
-      }
-    }
+    // E3B.2: unlink metadata only. A key supplied by a client never authorizes
+    // physical deletion; durable upload evidence survives for reconciliation.
 
     await this.listingOperationalTrustService.syncActiveListingsAfterDegradation(
       existing.propertyId,
@@ -306,10 +317,7 @@ export class PropertyImageService {
     }
   }
 
-  private assertValidImageMetadata(
-    mimeType?: string,
-    fileSize?: number,
-  ): void {
+  private assertValidImageMetadata(mimeType?: string, fileSize?: number): void {
     if (
       mimeType &&
       !ALLOWED_IMAGE_MIME_TYPES.includes(
