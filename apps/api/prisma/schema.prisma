@@ -17,9 +17,13 @@ enum TenantStatus {
 }
 
 model Tenant {
-  id   String @id @default(cuid())
-  name String
-  slug String @unique
+  propertyPublication          PropertyPublication?
+  propertyWebSites             PropertyWebSite[]
+  propertyDeletionWebTasks     PropertyDeletionWebTask[]
+  propertyIdentityReservations PropertyIdentityReservation[]
+  id                           String                        @id @default(cuid())
+  name                         String
+  slug                         String                        @unique
 
   status TenantStatus @default(ACTIVE)
 
@@ -29,6 +33,13 @@ model Tenant {
   users                                 User[]
   settings                              TenantSetting?
   propertyDeletionCapabilityEvents      PropertyDeletionCapabilityEvent[]
+  propertyDeletionOperations            PropertyDeletionOperation[]
+  propertyDeletionResources             PropertyDeletionResource[]
+  propertyDeletionEvents                PropertyDeletionEvent[]
+  propertyContractHistoryEvidence       PropertyContractHistoryEvidence[]
+  propertyStorageCoverage               PropertyStorageCoverage[]
+  storageUploadIntents                  StorageUploadIntent[]
+  propertyImageProvenance               PropertyImageProvenance[]
   properties                            Property[]
   propertyListings                      PropertyListing[]
   propertyPrices                        PropertyPrice[]
@@ -177,6 +188,132 @@ model PropertyDeletionCapabilityEvent {
   @@unique([tenantId, version])
 }
 
+enum PropertyDeletionState {
+  PREPARED
+  DB_DELETED
+  STORAGE_PENDING
+  COMPLETED
+  FAILED
+  ABORTED
+}
+
+enum PropertyDeletionCleanupState {
+  NOT_STARTED
+  PENDING
+  SUCCEEDED
+  FAILED
+}
+
+enum PropertyDeletionError {
+  CAPABILITY_DISABLED
+  PROPERTY_ACTIVE
+  HAS_LINKED_CONTRACTS
+  CONTEXT_DENIED
+  NOT_FOUND
+  INVALID_MANIFEST
+  TENANT_INTEGRITY
+  CONFLICT
+  E3_NOT_READY
+  TRANSACTION_FAILED
+  EXPIRED
+  HISTORICAL_CONTRACTS
+  HISTORY_UNVERIFIED
+  OWNERSHIP_UNVERIFIED
+}
+
+enum PropertyDeletionEventType {
+  CLEANUP_PROGRESS
+  COMPLETED
+  PREPARED
+  REPLAYED
+  EXECUTION_BLOCKED
+  DB_DELETED
+  FAILED
+  RETRIED
+  ABORTED
+  REJECTED
+}
+
+model PropertyDeletionOperation {
+  recoveryLeaseToken     String?
+  recoveryLeaseUntil     DateTime?
+  recoveryError          String?
+  webPublicationRevision Int?
+  webSiteIds             String[]                      @default([])
+  webTasks               PropertyDeletionWebTask[]
+  historicalInternalCode String?
+  identityReservations   PropertyIdentityReservation[]
+  retiredSourceRefs      MigrationSourceRef[]
+  id                     String                        @id @default(cuid())
+  tenantId               String
+  tenant                 Tenant                        @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  propertyId             String
+  actorUserId            String
+  idempotencyKeyHash     String
+  requestHash            String
+  state                  PropertyDeletionState         @default(PREPARED)
+  manifest               Json
+  manifestHash           String
+  attemptCount           Int                           @default(0)
+  version                Int                           @default(1)
+  errorCode              PropertyDeletionError?
+  storageState           PropertyDeletionCleanupState  @default(NOT_STARTED)
+  webState               PropertyDeletionCleanupState  @default(NOT_STARTED)
+  createdAt              DateTime                      @default(now())
+  updatedAt              DateTime                      @updatedAt
+  expiresAt              DateTime
+  nextAttemptAt          DateTime?
+  dbDeletedAt            DateTime?
+  completedAt            DateTime?
+  resources              PropertyDeletionResource[]
+  events                 PropertyDeletionEvent[]
+  markedProperties       Property[]                    @relation("PropertyPendingDeletion")
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, idempotencyKeyHash])
+  @@index([tenantId, state, expiresAt])
+}
+
+model PropertyDeletionResource {
+  /// 009/010 freeze identity and the resource set after commit; receipts are immutable on success.
+  cleanupEvidence Json?
+  id              String                       @id @default(cuid())
+  tenantId        String
+  tenant          Tenant                       @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  operationId     String
+  operation       PropertyDeletionOperation    @relation(fields: [tenantId, operationId], references: [tenantId, id], onDelete: Restrict)
+  imageId         String
+  storageKey      String
+  backendId       String?
+  resourceKey     String?
+  allowedAction   String?
+  evidence        Json?
+  imageIds        String[]                     @default([])
+  classification  String                       @default("UNVERIFIED")
+  cleanupState    PropertyDeletionCleanupState @default(NOT_STARTED)
+  attemptCount    Int                          @default(0)
+  errorCode       PropertyDeletionError?
+  updatedAt       DateTime                     @updatedAt
+
+  @@unique([operationId, imageId])
+  @@unique([operationId, resourceKey])
+  @@index([tenantId, operationId])
+}
+
+model PropertyDeletionEvent {
+  id          String                     @id @default(cuid())
+  tenantId    String
+  tenant      Tenant                     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  operationId String?
+  operation   PropertyDeletionOperation? @relation(fields: [tenantId, operationId], references: [tenantId, id], onDelete: Restrict)
+  actorUserId String
+  type        PropertyDeletionEventType
+  errorCode   PropertyDeletionError?
+  createdAt   DateTime                   @default(now())
+
+  @@index([tenantId, operationId, createdAt])
+}
+
 enum PropertyVisibilityPolicy {
   AGENT_OWN_ONLY
   AGENT_SEE_ALL
@@ -279,6 +416,12 @@ enum GeocodeAccuracy {
 model Property {
   id String @id @default(cuid())
 
+  contractHistoryTrackedSince DateTime?
+  historicalRentalContracts   PropertyRentalContractAssociation[]
+
+  pendingDeletionOperationId String?
+  pendingDeletionOperation   PropertyDeletionOperation? @relation("PropertyPendingDeletion", fields: [tenantId, pendingDeletionOperationId], references: [tenantId, id], onDelete: Restrict)
+
   tenantId String
   tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
@@ -349,6 +492,7 @@ model Property {
   rentalContracts    RentalContract[]
 
   @@unique([tenantId, slug])
+  @@unique([tenantId, id])
   @@unique([tenantId, internalCode])
   @@index([tenantId])
   @@index([tenantId, createdById])
@@ -364,6 +508,45 @@ model Property {
   @@index([tenantId, propertyType])
   @@index([tenantId, condition])
   @@index([tenantId, updatedAt])
+}
+
+/// Append-only evidence of every observed Property–RentalContract association.
+/// contractId is intentionally not an FK: deleting or unlinking a contract must
+/// not erase the historical barrier. Legacy mismatches retain contractTenantId.
+model PropertyRentalContractAssociation {
+  id               String   @id
+  tenantId         String
+  propertyId       String
+  property         Property @relation(fields: [tenantId, propertyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict, map: "PropertyRentalContractAssociation_property_fkey")
+  contractId       String
+  contractTenantId String
+  recordedAt       DateTime @default(now())
+
+  @@unique([tenantId, propertyId, contractId], map: "PropertyRentalContractAssociation_identity_key")
+  @@index([contractId], map: "PropertyRentalContractAssociation_contract_idx")
+}
+
+enum PropertyContractHistoryOrigin {
+  VERIFIED_NEW_IDENTITY
+  IMPORTED
+  HISTORICAL_RECREATION
+  UNKNOWN
+}
+
+/// No runtime issuer: positive evidence is currently restricted to test fixtures.
+/// Technical Property ID intentionally survives root deletion.
+model PropertyContractHistoryEvidence {
+  id             String                        @id @default(cuid())
+  tenantId       String
+  tenant         Tenant                        @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  propertyId     String
+  origin         PropertyContractHistoryOrigin @default(UNKNOWN)
+  coverageFrom   DateTime?
+  evidenceRef    String?
+  evidenceDigest String?
+  recordedAt     DateTime                      @default(now())
+
+  @@unique([tenantId, propertyId])
 }
 
 model PropertyListing {
@@ -416,6 +599,61 @@ model PropertyPrice {
 
   @@index([tenantId])
   @@index([listingId])
+}
+
+/// No backfill: old roots may have untracked uploads even without image metadata.
+model PropertyStorageCoverage {
+  propertyId    String   @id
+  tenantId      String
+  tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  observedSince DateTime @default(now())
+
+  @@index([tenantId])
+}
+
+/// Technical property identity intentionally survives deletion. No client issuer.
+/// SQL guard binds exclusive objects to PropertyImage.id = intent.id, leveraging
+/// the image PK to prevent duplicate references even under repeatable-read snapshots.
+model StorageUploadIntent {
+  id             String    @id
+  tenantId       String
+  tenant         Tenant    @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  propertyId     String
+  backendId      String
+  namespace      String
+  storageKey     String    @unique
+  publicUrl      String
+  origin         String
+  state          String    @default("ISSUED")
+  exclusive      Boolean   @default(true)
+  requestKeyHash String
+  requestHash    String
+  contentDigest  String?
+  mimeType       String
+  fileSize       Int?
+  receiptDigest  String?
+  generation     String?
+  createdAt      DateTime  @default(now())
+  settledAt      DateTime?
+
+  @@unique([backendId, storageKey])
+  @@unique([tenantId, requestKeyHash])
+  @@index([tenantId, propertyId])
+}
+
+/// Trusted source evidence, bound to the exact image metadata. Not an API DTO.
+model PropertyImageProvenance {
+  imageId        String   @id
+  tenantId       String
+  tenant         Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  propertyId     String
+  classification String
+  locatorDigest  String
+  sourceRef      String
+  evidenceDigest String
+  recordedAt     DateTime @default(now())
+
+  @@index([tenantId, propertyId])
 }
 
 model PropertyImage {
@@ -770,12 +1008,82 @@ model DevelopmentTypologyFeatureAssignment {
   @@index([featureId])
 }
 
+/// Durable exact identities. Partial global-ID unique and state checks live in SQL.
+model PropertyPublication {
+  tenantId String @id
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  revision Int    @default(0)
+}
+
+model PropertyWebSite {
+  id            String                    @id
+  tenantId      String
+  tenant        Tenant                    @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  origins       String[]
+  deploymentId  String
+  credentialRef String
+  createdAt     DateTime                  @default(now())
+  tasks         PropertyDeletionWebTask[]
+
+  @@unique([tenantId, id])
+}
+
+model PropertyDeletionWebTask {
+  id            String                    @id
+  tenantId      String
+  tenant        Tenant                    @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  operationId   String
+  operation     PropertyDeletionOperation @relation(fields: [tenantId, operationId], references: [tenantId, id], onDelete: Restrict)
+  siteId        String
+  site          PropertyWebSite           @relation(fields: [tenantId, siteId], references: [tenantId, id], onDelete: Restrict)
+  propertyId    String
+  revision      Int
+  retiredSlugs  String[]
+  payload       Json
+  payloadDigest String
+  state         String                    @default("PENDING")
+  attempts      Int                       @default(0)
+  nextAttemptAt DateTime                  @default(now())
+  leaseToken    String?
+  leaseUntil    DateTime?
+  errorCode     String?
+  ack           Json?
+  evidence      Json?
+  verifiedAt    DateTime?
+  createdAt     DateTime                  @default(now())
+
+  @@unique([operationId, siteId])
+  @@index([state, nextAttemptAt, leaseUntil])
+}
+
+model PropertyIdentityReservation {
+  id                String                     @id
+  tenantId          String
+  tenant            Tenant                     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  kind              String
+  namespace         String                     @default("")
+  identityValue     String
+  identityDigest    String
+  logicalPropertyId String
+  state             String                     @default("ACTIVE")
+  operationId       String?
+  operation         PropertyDeletionOperation? @relation(fields: [tenantId, operationId], references: [tenantId, id], onDelete: Restrict, map: "PropertyIdentityReservation_operation_fkey")
+  claimToken        String?
+  claimExpiresAt    DateTime?
+  createdAt         DateTime                   @default(now())
+  retiredAt         DateTime?
+
+  @@unique([tenantId, kind, namespace, identityDigest], map: "PropertyIdentityReservation_identity_key")
+  @@index([tenantId, logicalPropertyId])
+}
+
 /// Traceability for external imports (e.g. WordPress/Houzez).
-/// entityId is NOT a polymorphic FK — PostgreSQL cannot enforce FKs across
-/// Property | PropertyListing | PropertyPrice | PropertyImage | … via one column.
-/// Referential integrity is application-owned; cascade deletes only apply to Tenant.
+/// entityId is not a polymorphic FK. Root Property identities are guarded in SQL;
+/// other entity kinds retain their existing application-owned integrity rules.
 model MigrationSourceRef {
-  id String @id @default(cuid())
+  propertyDeletionOperationId String?
+  propertyDeletionOperation   PropertyDeletionOperation? @relation(fields: [tenantId, propertyDeletionOperationId], references: [tenantId, id], onDelete: Restrict)
+  id                          String                     @id @default(cuid())
 
   tenantId String
   tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -1033,7 +1341,7 @@ model RentalContract {
   tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   propertyId String?
-  property   Property? @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+  property   Property? @relation(fields: [propertyId], references: [id], onDelete: Restrict)
 
   propertyCountryId String?
   propertyCountry   Country? @relation("RentalContractCountry", fields: [propertyCountryId], references: [id], onDelete: SetNull)
@@ -1087,6 +1395,7 @@ model RentalContract {
   @@unique([tenantId, previousContractId])
   @@index([tenantId, status])
   @@index([tenantId, propertyId])
+  @@index([propertyId])
   @@index([propertyCountryId])
   @@index([propertyProvinceId])
   @@index([propertyLocalityId])

@@ -2,6 +2,105 @@
 
 ## Estado
 
+**E3B.5 — recuperación:** migraciones aditivas
+`202610150009_property_deletion_recovery` y
+`202610150010_property_recovery_resource_insert_guard`, sólo en Development
+(41/41). Operation agrega recoveryLeaseToken/recoveryLeaseUntil/recoveryError;
+Resource agrega cleanupEvidence; eventos CLEANUP_PROGRESS/COMPLETED.
+Se reutilizan estados, intentos y próximo retry. WEB_PENDING se representa por
+STORAGE_PENDING + storageState SUCCEEDED + Web pendiente, sin duplicar enum.
+Guards congelan identidad/manifiesto post-commit, conjunto de recursos y recibos
+terminados. COMPLETED exige todos los recursos resueltos, Web verificada y, para
+objetos físicos, evidencia de ausencia más retirada de cachés. Sin backfill.
+Contrato: `docs/04-modules/property-deletion-recovery.md`. Los COMPLETED actuales
+pertenecen exclusivamente a fixtures nuevos autorizados. El ensayo local del
+2026-10-20 agregó `cmvg7eba50005hsusug9ixtt4` con R2 real y Web loopback verificados;
+los recibos anteriores son SIMULATED. Sin adaptador productivo conectado ni cambios
+de schema/migraciones; E3_NOT_READY sigue fija.
+
+**E3B.4 — retirada pública:** `202610150008_property_web_retirement` agrega
+`PropertyPublication` (revisión monotónica tenant), `PropertyWebSite` (registro
+inmutable de destinos/origins/deployment/credentialRef) y `PropertyDeletionWebTask`
+(outbox por Operation/site, aliases, digest, lease, retry, ACK y evidencia).
+FKs compuestas tenant/Operation y tenant/site RESTRICT; propertyId técnico sin FK
+a la raíz. Operation conserva `webPublicationRevision` y `webSiteIds` congelados.
+Unique operation/site, checks de estado y guards inmutables; DELETE raíz exige
+outbox al commit y Web SUCCEEDED/COMPLETED exige tareas VERIFIED para cada sitio.
+Recursos DELETE_AFTER_DB_COMMIT siguen bloqueando COMPLETED hasta el futuro
+protocolo de retirada de caché de imágenes. Aplicada sólo en Development (39/39),
+sin backfill ni sitios reales. Contrato: `docs/04-modules/property-web-retirement.md`.
+Los tombstones DB_DELETED/RETIRED que persisten al cierre son fixtures sintéticos
+identificados, de IDs que nunca tuvieron una Property; no son eliminaciones.
+`E3_NOT_READY` intacta. Evidencia y datos afectados en el cierre E3B.4 del roadmap.
+
+**E3B.3 — identidad:** `202610150007_property_identity_reservations` agrega
+`PropertyIdentityReservation` (CLAIMED/ACTIVE/RETIRED), unique por tenant/tipo/
+namespace/digest v1 y unique parcial global de Property ID. FK Tenant/Operation
+RESTRICT; Property lógico sin FK a la raíz. Backfill exacto de IDs/slugs actuales
+y refs raíz MSR; sin inferir identidad legacy ni certificar elegibilidad.
+Operation E2 conserva `historicalInternalCode`; MSR raíz agrega vínculo nullable
+`propertyDeletionOperationId`. Guards inmutables, adquisición atómica, claims de
+importación y constraint diferida impiden retirar sin el futuro DELETE transaccional.
+internalCode no tiene reserva permanente; sólo se bloquea entre DB_DELETED y
+COMPLETED. Contrato: `docs/04-modules/property-identity-retirement.md`.
+Aplicada sólo en Development (38/38); `E3_NOT_READY` sigue fijo.
+
+**E3B.2 — ownership:** `202610150005_property_image_ownership` agrega
+PropertyStorageCoverage (sin backfill), StorageUploadIntent (ledger de intención,
+adquisición y asentamiento) y PropertyImageProvenance (fuentes externas/demo).
+Todas tenant-scoped; IDs técnicos se conservan al desvincular metadata. Unique
+global de key y backend/key impide doble adjudicación. Resources E2 se extienden
+con resourceKey, action, evidence e imageIds; V1 existente queda sin recertificar.
+Contrato y matriz de writers: `docs/04-modules/property-image-ownership.md`.
+La migración 006 agrega un guard SQL de identidad exclusiva (image.id = intent.id),
+sin nuevos campos: la PK de imagen garantiza unicidad también en REPEATABLE READ.
+
+**Revisión E3B.1:** la migración aditiva
+`202610150004_property_contract_history_evidence` agrega
+`PropertyContractHistoryEvidence` y `PropertyContractHistoryOrigin`. Unique
+tenant/Property, FK Tenant RESTRICT, evidencia inmutable y validada contra raíz
+tenant-scoped. Property ID técnico sin FK para preservar evidencia tras baja.
+`contractHistoryTrackedSince` indica observación, NO certificación de origen.
+Sin evidencia explícita VERIFIED_NEW_IDENTITY, la cobertura es desconocida y
+el motor deniega. IMPORTED/HISTORICAL_RECREATION/UNKNOWN se deniegan; evidencia
+verificada y refs raíz de importación son mutuamente excluyentes bajo lock común.
+No hay emisor productivo ni backfill. La FK histórica existente se mapea con
+`map: "PropertyRentalContractAssociation_property_fkey"` en Prisma; no se renombra.
+
+**E3B.1 — historia contractual (2026-10-15):** migración
+`202610150003_property_contract_history` aplicada sólo a Neon Development.
+`Property.contractHistoryTrackedSince` se establece por trigger únicamente en
+altas nuevas; registra inicio de observación, no acredita origen nuevo ni cobertura
+completa. NULL en filas anteriores significa cobertura histórica desconocida.
+`PropertyRentalContractAssociation` conserva cada vínculo observado por
+`(tenantId, propertyId, contractId)` incluso después de desvincular o borrar el
+contrato; FK compuesta al Property y trigger inmutable. Se incorporaron las
+asociaciones actuales sin cambiar contratos, incluidas anomalías tenant legacy
+identificadas mediante `contractTenantId`. Altas nuevas cross-tenant se rechazan.
+El motor bloquea historia conocida y cobertura ausente. `E3_NOT_READY` sigue activo.
+
+**E2 — motor durable (2026-10-15):** `PropertyDeletionOperation`,
+`PropertyDeletionResource` y `PropertyDeletionEvent` tenant-scoped; marker
+`Property.pendingDeletionOperationId` con FK compuesta. Operación/actor conservan
+IDs técnicos sin FK a Property/User para sobrevivir a la baja. FK RentalContract
+→ Property ahora RESTRICT, simple e indexada por propertyId, todos los estados.
+Unique parcial de operación no terminal por tenant/Property, checks de fases y
+cleanup, triggers de coordinación en Property y sus cinco tablas de hijos.
+Sin cambios/backfill de contratos. Migración `202610150002_property_deletion_engine`.
+Contrato: `docs/04-modules/property-deletion-engine.md`. Ejecución bloqueada hasta
+E3; vínculos históricos diferidos por decisión explícita.
+
+**E1 — autorización de eliminación definitiva (2026-10-15):** TenantSetting agrega
+`propertyPermanentDeleteEnabled Boolean default false` y
+`propertyPermanentDeleteVersion Int default 0` (CHECK no negativo).
+`PropertyDeletionCapabilityEvent` conserva cambios SU: id, tenantId (FK RESTRICT),
+actorUserId técnico sin FK para conservar historia, previousEnabled, enabled,
+version positiva, createdAt; unique tenant/version y CHECK de cambio efectivo.
+Sin borrado de Property ni cambio de FK Rental. Migración aditiva
+`202610150001_property_permanent_deletion_authorization`; estado de aplicación y
+gates en `docs/09-roadmap/property-permanent-deletion-e1.md`.
+Contrato: `docs/04-modules/property-permanent-deletion.md`.
+
 Versión: Foundation v1 + Auth Foundation Fase 1 + Property Domain v1 + Rental Management A+B+B.1+V1.1 Fases 1–3 + Communications C1/C2/C3A/C3B
 
 Base de datos:
@@ -233,7 +332,7 @@ RentalFulfillmentOrigin: ADMIN
 ## Integridad y borrado
 
 - Todas las consultas y escrituras funcionales están acotadas por `tenantId`.
-- `Tenant` usa `Cascade`; `Property`, referencias geográficas y `User` usan `SetNull`; las partes se eliminan con el contrato, sus contactos usan `Restrict` y los puntos propios de un contacto usan `Cascade`.
+- `Tenant` usa `Cascade`; `Property` usa `Restrict` desde E2 de eliminación definitiva (todos los estados contractuales); referencias geográficas y `User` usan `SetNull`. Las partes se eliminan con el contrato, sus contactos usan `Restrict` y los puntos propios de un contacto usan `Cascade`.
 - No hay hard delete público: contactos y conceptos se conservan mediante `isActive`, y contratos mediante estados.
 - Un contrato sólo puede activarse con una obligación `RENT` activa y válida.
 - La activación exige fecha final, al menos un mes calendario de vigencia y exactamente un renter primary activo.
@@ -1022,17 +1121,21 @@ Listados recientes, sitemap e ISR: `@@index([tenantId, updatedAt])`.
 
 Base de datos y código en inglés. Interfaz en español.
 
-## MigrationSourceRef (preparado, no aplicado)
+## MigrationSourceRef
 
-Migración: `202608070001_migration_source_ref` — **archivo SQL listo; no ejecutado** sobre ninguna base en la fase actual.
+Migración original: `202608070001_migration_source_ref`. Verificada como aplicada
+en Development al cierre E3B.3; esto no certifica el estado de otros ambientes.
 
 Trazabilidad e idempotencia de imports externos (`sourceSystem` + `sourceId` + `entityType`).
 
 * Unique: `(tenantId, sourceSystem, sourceId, entityType)`
-* FK solo a `Tenant` (`onDelete: Cascade`)
+* FK a `Tenant` (`onDelete: Cascade`) y, desde E3B.3, FK compuesta tenant/Operation
+  de retiro (`onDelete: Restrict`) mediante `propertyDeletionOperationId` nullable
 * `entityId` **no** es FK polimórfica (limitación PostgreSQL documentada)
 * Campos adicionales ya en schema: `migrationBatchId`, `metadata` (JSON)
 * Writer Houzez (local): inserta `entityType=property` en la misma transacción del árbol Property
+* Identidad raíz tenant/sourceSystem/sourceId/entityType/entityId inmutable por
+  guard SQL; refs retiradas se conservan junto a `PropertyIdentityReservation`
 
 Documentación: `docs/04-modules/houzez-migration.md`.
 
