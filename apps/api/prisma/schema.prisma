@@ -28,6 +28,7 @@ model Tenant {
 
   users                                 User[]
   settings                              TenantSetting?
+  propertyDeletionCapabilityEvents      PropertyDeletionCapabilityEvent[]
   properties                            Property[]
   propertyListings                      PropertyListing[]
   propertyPrices                        PropertyPrice[]
@@ -155,8 +156,25 @@ model TenantSetting {
 
   timeZone String @default("America/Argentina/Buenos_Aires")
 
+  propertyPermanentDeleteEnabled Boolean @default(false)
+  propertyPermanentDeleteVersion Int     @default(0)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+// Configuration history only. Actor identity survives deletion of a User.
+model PropertyDeletionCapabilityEvent {
+  id              String   @id @default(cuid())
+  tenantId        String
+  tenant          Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  actorUserId     String
+  previousEnabled Boolean
+  enabled         Boolean
+  version         Int
+  createdAt       DateTime @default(now())
+
+  @@unique([tenantId, version])
 }
 
 enum PropertyVisibilityPolicy {

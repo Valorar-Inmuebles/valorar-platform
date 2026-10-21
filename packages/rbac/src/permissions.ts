@@ -5,6 +5,7 @@ export const PERMISSIONS = [
   'property.update.own',
   'property.update.any',
   'property.delete',
+  'property.permanent_delete',
   'property.publish',
   'listing.manage',
   'development.read',

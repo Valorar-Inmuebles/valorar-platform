@@ -130,6 +130,14 @@ Datos administrables por tenant:
 
 ## API Platform Tenants
 
+**E1 (2026-10-15):** GET/PATCH
+`/platform/tenants/:id/property-permanent-deletion`, exclusivos SU, administran la
+capacidad independiente OFF por defecto. PATCH requiere `enabled` y
+`expectedVersion`, registra actor/cambio y rechaza versión desactualizada (409).
+El tenant destinatario se toma del path, sin requerir selección activa. SU puede
+configurar pero no ejecutar eliminación. Contrato completo y límites E1 en
+`docs/04-modules/property-permanent-deletion.md`. No se incorporó UI nueva.
+
 Base: `/platform/tenants`
 
 Guard: `JwtAuthGuard` + `RolesGuard` + `@Roles(SUPER_ADMIN)`

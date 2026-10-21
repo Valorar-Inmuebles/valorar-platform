@@ -1,3 +1,12 @@
+export type {
+  PropertyDeletionConfiguration,
+  UpdatePropertyDeletionCapability,
+  PropertyDeletionCapability,
+  PropertyDeletionBlockReason,
+  PropertyDeletionEligibility,
+  PropertyDeletionReview,
+  PropertyDeletionOperationSummary,
+} from "./property-permanent-deletion";
 export {
   OPENSTREETMAP_STANDARD_URL,
   OPENSTREETMAP_STANDARD_ATTRIBUTION,

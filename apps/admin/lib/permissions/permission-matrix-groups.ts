@@ -17,6 +17,7 @@ export const PERMISSION_MATRIX_GROUPS: ReadonlyArray<{
       "property.update.own",
       "property.update.any",
       "property.delete",
+      "property.permanent_delete",
       "property.publish",
     ],
   },

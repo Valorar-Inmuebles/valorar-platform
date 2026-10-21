@@ -27,7 +27,8 @@ export const ROLE_LABELS: Record<PlatformRole, string> = {
 export const ROLE_DESCRIPTIONS: Record<PlatformRole, string> = {
   SUPER_ADMIN: 'Acceso global a todos los tenants de la plataforma.',
   TENANT_ADMIN: 'Administración completa de la inmobiliaria.',
-  MANAGER: 'Gestión operativa de propiedades y equipo (sin configuración crítica).',
+  MANAGER:
+    'Gestión operativa de propiedades y equipo (sin configuración crítica).',
   AGENT: 'Operación sobre propiedades asignadas y propias.',
   COLLABORATOR: 'Consulta de propiedades asignadas; sin edición.',
 };
@@ -65,6 +66,7 @@ export const ROLE_PERMISSIONS: Record<PlatformRole, readonly Permission[]> = {
     'rental.reminder.manage',
   ],
   TENANT_ADMIN: [
+    'property.permanent_delete',
     'property.read',
     'property.create',
     'property.update.own',
@@ -135,11 +137,16 @@ export const ROLE_PERMISSIONS: Record<PlatformRole, readonly Permission[]> = {
   COLLABORATOR: ['property.read', 'development.read', 'dashboard.view'],
 };
 
-export function getPermissionsForRole(role: PlatformRole): readonly Permission[] {
+export function getPermissionsForRole(
+  role: PlatformRole,
+): readonly Permission[] {
   return ROLE_PERMISSIONS[role] ?? [];
 }
 
-export function hasPermission(role: PlatformRole, permission: Permission): boolean {
+export function hasPermission(
+  role: PlatformRole,
+  permission: Permission,
+): boolean {
   return getPermissionsForRole(role).includes(permission);
 }
 
@@ -175,5 +182,7 @@ export function getVisibleRoles(viewerRole: PlatformRole): PlatformRole[] {
 
 /** Roles that always see all properties in a tenant (list/detail). */
 export function roleViewsAllProperties(role: PlatformRole): boolean {
-  return role === 'SUPER_ADMIN' || role === 'TENANT_ADMIN' || role === 'MANAGER';
+  return (
+    role === 'SUPER_ADMIN' || role === 'TENANT_ADMIN' || role === 'MANAGER'
+  );
 }

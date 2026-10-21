@@ -130,6 +130,14 @@ Arquitectura preparada para roles personalizados V2 (`Role` / `Permission` tabla
 
 ## Permisos (`@repo/rbac`)
 
+**E1 (2026-10-15):** `property.delete` representa archivado. El permiso nuevo
+`property.permanent_delete` pertenece únicamente a `TENANT_ADMIN`; Propietario y
+Administrador se mapean a ese rol por decisión aprobada, sin crear titularidad ni
+reasignar usuarios. Requiere habilitación tenant exclusiva SU, OFF por defecto.
+El rol y el permiso por sí solos no habilitan ejecución; E1 expone únicamente
+configuración y elegibilidad informativa. Contrato:
+`docs/04-modules/property-permanent-deletion.md`.
+
 Los roles agrupan permisos. No hardcodear en componentes — usar `hasPermission(role, permission)`.
 
 Permisos iniciales:

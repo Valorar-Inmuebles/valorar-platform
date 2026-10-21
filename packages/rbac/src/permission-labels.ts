@@ -6,7 +6,9 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   'property.create': 'Crear propiedades',
   'property.update.own': 'Editar propiedades propias',
   'property.update.any': 'Editar cualquier propiedad',
-  'property.delete': 'Eliminar propiedades',
+  'property.delete': 'Archivar propiedades',
+  'property.permanent_delete':
+    'Eliminar propiedades definitivamente (requiere habilitación)',
   'property.publish': 'Publicar propiedades',
   'listing.manage': 'Administrar comercialización',
   'development.read': 'Ver emprendimientos',

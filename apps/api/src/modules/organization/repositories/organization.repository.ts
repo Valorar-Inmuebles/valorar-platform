@@ -13,13 +13,40 @@ export class OrganizationRepository {
   }
 
   async upsert(tenantId: string, data: UpdateOrganizationDto) {
+    // Explicit allowlist: platform-only capabilities must never be mass assigned,
+    // including callers that bypass the HTTP ValidationPipe.
+    const fields = [
+      'companyName',
+      'legalName',
+      'logoUrl',
+      'primaryColor',
+      'secondaryColor',
+      'phone',
+      'whatsapp',
+      'email',
+      'website',
+      'address',
+      'facebookUrl',
+      'instagramUrl',
+      'linkedinUrl',
+      'shortDescription',
+      'seoTitle',
+      'seoDescription',
+      'propertyVisibilityPolicy',
+      'propertyEditPolicy',
+    ] as const satisfies readonly (keyof UpdateOrganizationDto)[];
+    const settings = Object.fromEntries(
+      fields
+        .filter((field) => data[field] !== undefined)
+        .map((field) => [field, data[field]]),
+    ) as UpdateOrganizationDto;
     return this.prisma.tenantSetting.upsert({
       where: { tenantId },
       create: {
         tenantId,
-        ...data,
+        ...settings,
       },
-      update: data,
+      update: settings,
     });
   }
 
