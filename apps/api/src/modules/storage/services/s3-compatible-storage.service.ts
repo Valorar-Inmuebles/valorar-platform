@@ -122,10 +122,19 @@ export class S3CompatibleStorageService
     return { ...this.backend! };
   }
 
-  async putCreateOnly(storageKey: string, body: Buffer, mimeType: string) {
+  async putCreateOnly(
+    storageKey: string,
+    body: Buffer,
+    mimeType: string,
+    owner: { tenantId: string; propertyId: string },
+  ) {
     if (!/^owned-v1\/[a-f0-9-]{36}\.(jpg|png|webp|gif)$/.test(storageKey))
       throw new ConflictException('Key controlada inválida.');
+    if (!owner?.tenantId || !owner.propertyId)
+      throw new ConflictException('Titularidad de objeto requerida.');
     const { client, bucket } = this.ensureClient();
+    const acquisitionId = storageKey.slice('owned-v1/'.length).split('.')[0];
+    const contentDigest = storageDigest(body);
     const result = await client.send(
       new PutObjectCommand({
         Bucket: bucket,
@@ -135,6 +144,12 @@ export class S3CompatibleStorageService
         ContentLength: body.length,
         ContentMD5: createHash('md5').update(body).digest('base64'),
         IfNoneMatch: '*',
+        Metadata: {
+          'valorar-acquisition-id': acquisitionId,
+          'valorar-tenant-id': owner.tenantId,
+          'valorar-property-id': owner.propertyId,
+          'valorar-content-sha256': contentDigest,
+        },
       }),
     );
     if (!result.ETag || !result.$metadata.requestId)
@@ -142,9 +157,10 @@ export class S3CompatibleStorageService
     return {
       ...this.describeBackend(),
       storageKey,
-      contentDigest: storageDigest(body),
+      contentDigest,
       createOnly: true as const,
-      generation: result.VersionId ?? `immutable-key:${storageKey}`,
+      // This identifies an acquisition, not a provider-enforced immutable version.
+      generation: result.VersionId ?? `acquisition-v1:${acquisitionId}`,
       receiptDigest: storageDigest(
         JSON.stringify([
           result.$metadata.requestId,

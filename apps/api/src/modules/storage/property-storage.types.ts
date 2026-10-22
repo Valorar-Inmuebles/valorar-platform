@@ -29,5 +29,6 @@ export interface ControlledUploadPort {
     key: string,
     body: Buffer,
     mimeType: string,
+    owner: { tenantId: string; propertyId: string },
   ): Promise<ControlledUploadReceipt>;
 }

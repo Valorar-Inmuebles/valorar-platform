@@ -53,6 +53,7 @@ describe('controlled namespace and create-only adapter — no network', () => {
       key,
       Buffer.from('synthetic'),
       'image/webp',
+      { tenantId: 'tenant-a', propertyId: 'property-a' },
     );
     expect(send).toHaveBeenCalledTimes(1);
     expect(send.mock.calls[0][0].input).toMatchObject({
@@ -60,6 +61,11 @@ describe('controlled namespace and create-only adapter — no network', () => {
       Bucket: 'simulated',
       IfNoneMatch: '*',
       ContentLength: 9,
+      Metadata: {
+        'valorar-acquisition-id': '11111111-1111-4111-8111-111111111111',
+        'valorar-tenant-id': 'tenant-a',
+        'valorar-property-id': 'property-a',
+      },
     });
     expect(send.mock.calls[0][0].input.ContentMD5).toBeTruthy();
     expect(jest.mocked(S3Client).mock.calls[0][0]).toMatchObject({
@@ -78,6 +84,7 @@ describe('controlled namespace and create-only adapter — no network', () => {
         key,
         Buffer.from('synthetic'),
         'image/webp',
+        { tenantId: 'tenant-a', propertyId: 'property-a' },
       ),
     ).rejects.toThrow();
     expect(send).toHaveBeenCalledTimes(1);

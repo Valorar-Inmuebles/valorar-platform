@@ -184,12 +184,13 @@ export function PropertyDeletionPanel({
           ))}
         </ul>
       )}
-      <p className="font-medium">
-        La ejecución está bloqueada: falta acreditar storage y cachés reales. La
-        solicitud se registra y el motor revalida su ejecución. Mientras esté
-        preparada impide restaurar la propiedad hasta cancelar o resolver la
-        operación.
-      </p>
+      {review?.executionBlock === "E3_NOT_READY" && (
+        <p className="font-medium">
+          El motor de eliminación todavía no está disponible: faltan adaptadores
+          acreditados de storage y cachés reales. Una solicitud preparada impide
+          restaurar la propiedad hasta cancelar o resolver la operación.
+        </p>
+      )}
     </div>
   );
   return (

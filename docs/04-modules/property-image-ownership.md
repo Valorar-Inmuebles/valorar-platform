@@ -8,6 +8,8 @@ por el usuario. E3_NOT_READY continúa cerrado. No se ejecutan borrados físicos
 `PropertyStorageCoverage` registra el inicio de observación de nuevas raíces;
 no se backfillea legacy. Una raíz anterior, aun sin imágenes, puede tener uploads
 huérfanos desconocidos y bloquea preparación.
+El POST ordinario de Property comprueba esta cobertura en su transacción de alta;
+si el trigger no la asentó, el alta se revierte. No certifica raíces anteriores.
 
 `StorageUploadIntent` es el ledger tenant-scoped de intención/adquisición. Conserva
 Property técnico, operación UUID, backend (digest de endpoint/bucket), namespace,
@@ -21,6 +23,10 @@ create-only sin retries automáticos ni credenciales de escritura al navegador �
 SETTLED sólo con recibo del adaptador, creando metadata atómicamente. No mantener
 transacción SQL durante red. Crash/timeout deja UPLOADING y bloquea purga, incluso
 si el objeto existe; no hay reconciliador que infiera finalización con HEAD/TTL.
+Los PUT nuevos incluyen metadata técnica de adquisición/tenant/Property/digest
+para cotejar por HEAD; un marcador `acquisition-v1` no equivale a una versión
+inmutable ni permite DELETE condicional por sí mismo. El lock de raíz en
+claim/settlement impide confirmar uploads tras marcar la propiedad.
 Repetir operación finalizada devuelve la misma imagen; payload distinto es conflicto.
 
 PUT firmado existente: intención previa, sin asentamiento automático. Metadata

@@ -83,6 +83,44 @@ proveedores ni mensajes arbitrarios. La evidencia simulada no habilita producci�
 
 ### Gate R2 Development — 2026-10-19
 
+**Extensión local R2 — adquisición verificable (sin habilitación):** el upload
+controlado nuevo escribe metadata técnica de tenant, raíz, UUID de adquisición y
+SHA-256 del contenido en el mismo PUT create-only. El recibo sin VersionId se
+identifica como `acquisition-v1:<uuid>` (no es versión inmutable del proveedor).
+El puerto R2 `inspect` compara ledger, Operation/Resource tenant-scoped y HEAD;
+metadata contradictoria y 404/timeout no se transforman en ausencia acreditada.
+La ruta `deleteExact` ahora permite DELETE ordinario únicamente con una frontera
+de escritor único acreditada **fuera** de S3; el binding Nest sigue con esa
+frontera desactivada. Valida lease, identidad y HEAD antes de guardar un marcador
+durable `DELETE_ISSUED` en Resource bajo lock/CAS. Después envía una sola petición
+por intento y exige HEAD 404 posterior; sólo acepta ausencia si existe marcador
+previo válido, writer único y raíz ya retirada. Un timeout conserva marcador y
+reintento; presencia distinta bloquea. HEAD→DELETE no sería seguro con otro
+writer, porque R2 no acredita `If-Match` para DeleteObject. No se reclasifican
+adquisiciones anteriores. El coordinador Nest usa este puerto y el adaptador de
+caché de imágenes cerrado por defecto hasta acreditar la cadena de entrega;
+no se programa recovery. `E3_NOT_READY` permanece antes del commit. Además,
+se requiere acreditar/restringir tokens S3, Workers, consola y restauraciones
+con escritura sobre `owned-v1/` (o aislar bucket), fuera de esta implementación.
+
+**E4 Web/cachés (integración local):** el coordinador usa el outbox Web existente
+por tenant/operación y el puerto de caché de imágenes conectado. Next invalida
+tag/rutas con `expire:0`, y el worker verifica cada origen, alias, listing e
+inventario después del ACK, con revisión, deployment, headers `no-store` de
+Next/Vercel/CDN y ausencia de respuestas stale. Las imágenes de propiedad usan
+`next/image` con `unoptimized`: el puerto comprueba la URL pública canónica de
+`STORAGE_PUBLIC_URL/owned-v1/...` mediante GET ordinario, sin cache-buster ni
+redirect, y sólo emite recibo ligado a identidad y destinos tras 404 con
+`no-store` y sin HIT/STALE. El binding productivo de este puerto permanece
+cerrado: un probe en un POP no acredita la política de toda la cadena de
+distribución. Se requiere confirmar que esa URL y todo CDN/proxy intermedio
+no conservan imágenes borradas (y que no se usó `/_next/image` para estos
+objetos); si alguna capa almacena la imagen, se necesita invalidación efectiva
+en esa capa y verificación de su alcance antes de habilitar el recibo. Web
+desplegada también requiere onboarding de todos los `PropertyWebSite`, origins,
+aliases, deployment y secretos pareados API/Web, y pruebas con destinos
+descartables. `E3_NOT_READY` sigue fijo.
+
 La prueba puntual autorizada en `valorar-development` acreditó PUT create-only,
 HEAD con ETag/tamaño/nonce coincidentes, un DELETE ordinario y HEAD posterior 404
 sobre un único objeto nuevo. No acreditó generación inmutable ni exclusividad

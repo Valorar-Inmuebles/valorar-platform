@@ -59,6 +59,8 @@ describe('durable Web worker — simulated destinations only', () => {
             'x-property-deployment': 'release',
             'x-property-revision': '4',
             'cache-control': 'private, no-store',
+            'cdn-cache-control': 'no-store',
+            'vercel-cdn-cache-control': 'no-store',
             'x-property-state': 'GONE',
           },
           body: path.startsWith('/propiedades/')
@@ -96,6 +98,7 @@ describe('durable Web worker — simulated destinations only', () => {
   it.each([
     'down',
     'stale',
+    'cdn-cacheable',
     'old-revision',
     'missing-marker',
     'leaked-link',
@@ -115,6 +118,8 @@ describe('durable Web worker — simulated destinations only', () => {
         if (failure === 'wrong-ack' && body) r.body = '{}';
         if (!body) {
           if (failure === 'stale') r.headers['x-vercel-cache'] = 'HIT';
+          if (failure === 'cdn-cacheable')
+            r.headers['vercel-cdn-cache-control'] = 'max-age=3600';
           if (failure === 'old-revision')
             r.headers['x-property-revision'] = '3';
           if (failure === 'wrong-site') r.headers['x-property-site'] = 'other';
@@ -163,5 +168,50 @@ describe('durable Web worker — simulated destinations only', () => {
     repository.authority.mockResolvedValue(false);
     await worker.process(task as never);
     expect(repository.retry).toHaveBeenLastCalledWith(task, 'AUTHORITY');
+  });
+  it('claims only the requested tenant/operation and verifies multiple sites independently', async () => {
+    const second = {
+      ...task,
+      id: 'second-task',
+      siteId: 'second-site',
+      site: {
+        ...task.site,
+        id: 'second-site',
+        origins: ['https://second.example'],
+      },
+      payload: { ...payload, taskId: 'second-task', siteId: 'second-site' },
+    };
+    second.payloadDigest = webDigest(second.payload);
+    repository.claim
+      .mockResolvedValueOnce(task)
+      .mockResolvedValueOnce(second)
+      .mockResolvedValue(null);
+    transport.request.mockImplementation(
+      (_origin: string, path: string, body?: unknown) => {
+        const r = reply(path, body);
+        if (_origin === 'https://second.example') {
+          if (body)
+            r.body = JSON.stringify({
+              ...second.payload,
+              payloadDigest: second.payloadDigest,
+              outcome: 'INVALIDATED',
+            });
+          else r.headers['x-property-site'] = 'second-site';
+        }
+        return Promise.resolve(r);
+      },
+    );
+    await worker.tick('tenant', 'op');
+    expect(repository.claim).toHaveBeenCalledWith('tenant', 'op');
+    expect(repository.finish).toHaveBeenCalledTimes(2);
+    expect(repository.retry).not.toHaveBeenCalled();
+  });
+  it('retries a lost ACK and records evidence only after a later verified replay', async () => {
+    transport.request.mockRejectedValueOnce(new Error('timeout'));
+    await worker.process(task as never);
+    expect(repository.retry).toHaveBeenCalledWith(task, 'DESTINATION');
+    expect(repository.finish).not.toHaveBeenCalled();
+    await worker.process(task as never);
+    expect(repository.finish).toHaveBeenCalledTimes(1);
   });
 });

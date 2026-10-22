@@ -21,7 +21,7 @@ describe('controlled ownership upload boundary', () => {
   const replay = jest.fn();
   const put = jest.fn<
     Promise<ControlledUploadReceipt>,
-    [string, Buffer, string]
+    [string, Buffer, string, { tenantId: string; propertyId: string }]
   >();
   const sign = jest.fn();
   const remove = jest.fn();
@@ -79,6 +79,10 @@ describe('controlled ownership upload boundary', () => {
       propertyId: 'property',
       origin: 'CONTROLLED_UPLOAD',
       exclusive: true,
+    });
+    expect(put.mock.calls[0][3]).toEqual({
+      tenantId: 'tenant',
+      propertyId: 'property',
     });
     expect(remove).not.toHaveBeenCalled();
     expect(sign).not.toHaveBeenCalled();

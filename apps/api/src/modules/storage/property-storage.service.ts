@@ -90,6 +90,7 @@ export class PropertyStorageService {
       intent.storageKey,
       content,
       mimeType,
+      { tenantId, propertyId },
     );
     if (
       !receipt.createOnly ||

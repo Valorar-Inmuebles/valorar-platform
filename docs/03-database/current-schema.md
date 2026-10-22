@@ -1,5 +1,10 @@
 # Current Schema
 
+El alta ordinaria de Property registra `PropertyContractHistoryEvidence` para
+identidad nueva observada desde INSERT y exige `PropertyStorageCoverage` creada
+por trigger, atómicamente. No se backfillean raíces anteriores ni se modifica el
+schema o las migraciones existentes.
+
 ## Estado
 
 **E3B.5 — recuperación:** migraciones aditivas

@@ -72,7 +72,14 @@ cobertura. Fila ausente equivale a UNKNOWN. Sólo VERIFIED_NEW_IDENTITY con evid
 explícita que cubra desde el comienzo de observación puede pasar este control;
 cualquier vínculo contractual conocido prevalece y bloquea.
 
-No se implementa emisor productivo, endpoint, DTO ni configuración para certificar.
+El POST ordinario de Property emite evidencia únicamente para la raíz que acaba de
+crear, dentro de la misma transacción: utiliza el timestamp observado por el trigger
+003, una referencia técnica `property-create:v1:<id>` y un SHA-256 de la identidad,
+actor técnico e inicio de observación. Exige además que el trigger 005 haya creado
+la cobertura storage. Un fallo revierte la creación completa. Importaciones, seed,
+bulk y raíces preexistentes no se certifican; tampoco se expone endpoint, DTO ni
+configuración para certificar retrospectivamente.
+No se implementa un emisor para las otras vías de creación.
 Los casos positivos son fixtures sintéticos controlados. Un hash acredita integridad
 de la evidencia referenciada, no demuestra por sí solo su veracidad: un futuro emisor
 deberá acreditar origen y cobertura con un contrato aprobado antes de habilitarse.

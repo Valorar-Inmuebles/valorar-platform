@@ -12,17 +12,23 @@ jest.mock('../../../../generated/prisma/client', () => ({
   },
 }));
 
-jest.mock('../../property-listing/repositories/property-listing.repository', () => ({
-  PropertyListingRepository: class PropertyListingRepository {},
-}));
+jest.mock(
+  '../../property-listing/repositories/property-listing.repository',
+  () => ({
+    PropertyListingRepository: class PropertyListingRepository {},
+  }),
+);
 
 jest.mock('../repositories/property.repository', () => ({
   PropertyRepository: class PropertyRepository {},
 }));
 
-jest.mock('../../property-listing/services/listing-operational-trust.service', () => ({
-  ListingOperationalTrustService: class ListingOperationalTrustService {},
-}));
+jest.mock(
+  '../../property-listing/services/listing-operational-trust.service',
+  () => ({
+    ListingOperationalTrustService: class ListingOperationalTrustService {},
+  }),
+);
 
 jest.mock('./property-geo.service', () => ({
   PropertyGeoService: class PropertyGeoService {},
@@ -32,7 +38,10 @@ jest.mock('./property-access.service', () => ({
   PropertyAccessService: class PropertyAccessService {
     assertCanEditProperty = jest.fn().mockResolvedValue(undefined);
     assertCanViewProperty = jest.fn().mockResolvedValue(undefined);
-    buildListWhere = jest.fn(async (_tenantId, _user, base) => base ?? {});
+    buildListWhere = jest.fn(
+      (_tenantId: string, _user: AuthenticatedUser, base?: object) =>
+        base ?? {},
+    );
   },
 }));
 
@@ -41,6 +50,7 @@ import { ListingOperationalTrustService } from '../../property-listing/services/
 import { PropertyRepository } from '../repositories/property.repository';
 import { PropertyGeoService } from './property-geo.service';
 import { PropertyAccessService } from './property-access.service';
+import type { CreatePropertyDto } from '../dto/create-property.dto';
 import type { AuthenticatedUser } from '../../../common/types/authenticated-user.type';
 
 const adminUser: AuthenticatedUser = {
@@ -62,6 +72,7 @@ describe('PropertyService', () => {
     findByInternalCode: jest.fn(),
     userBelongsToTenant: jest.fn(),
     create: jest.fn(),
+    createWithGeneratedSlug: jest.fn(),
     findMany: jest.fn(),
     softArchive: jest.fn(),
   };
@@ -73,6 +84,7 @@ describe('PropertyService', () => {
   const listingOperationalTrustService = {
     syncActiveListingsAfterDegradation: jest.fn(),
   };
+  const propertyGeoService = { resolveForWrite: jest.fn() };
 
   beforeEach(async () => {
     jest.clearAllMocks();
@@ -89,19 +101,58 @@ describe('PropertyService', () => {
           provide: ListingOperationalTrustService,
           useValue: listingOperationalTrustService,
         },
-        { provide: PropertyGeoService, useValue: {} },
+        { provide: PropertyGeoService, useValue: propertyGeoService },
         {
           provide: PropertyAccessService,
           useValue: {
             assertCanEditProperty: jest.fn().mockResolvedValue(undefined),
             assertCanViewProperty: jest.fn().mockResolvedValue(undefined),
-            buildListWhere: jest.fn((_tenantId, _user, base) => base ?? {}),
+            buildListWhere: jest.fn(
+              (_tenantId: string, _user: AuthenticatedUser, base?: object) =>
+                base ?? {},
+            ),
           },
         },
       ],
     }).compile();
 
     service = module.get(PropertyService);
+  });
+
+  it('routes ordinary explicit and generated slug creations through atomic new-identity certification', async () => {
+    propertyRepository.tenantExists.mockResolvedValue(true);
+    propertyRepository.userBelongsToTenant.mockResolvedValue(true);
+    propertyRepository.findBySlug.mockResolvedValue(null);
+    propertyGeoService.resolveForWrite.mockResolvedValue({ city: 'Rosario' });
+    const dto = {
+      title: 'Casa nueva',
+      propertyType: 'HOUSE',
+      city: 'Rosario',
+    } as CreatePropertyDto;
+    const record = { id: 'new', tenantId: 'tenant-1', slug: 'casa-nueva' };
+    propertyRepository.createWithGeneratedSlug.mockResolvedValue(record);
+    propertyRepository.create.mockResolvedValue(record);
+
+    await service.create(dto, 'tenant-1', adminUser.id);
+    expect(propertyRepository.createWithGeneratedSlug).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tenantId: 'tenant-1',
+        createdById: adminUser.id,
+      }),
+      true,
+    );
+    await service.create(
+      { ...dto, slug: 'casa-nueva' },
+      'tenant-1',
+      adminUser.id,
+    );
+    expect(propertyRepository.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tenantId: 'tenant-1',
+        createdById: adminUser.id,
+      }),
+      true,
+    );
   });
 
   describe('update slug lock', () => {
@@ -172,7 +223,12 @@ describe('PropertyService', () => {
         isActive: false,
       });
 
-      await service.update(propertyId, tenantId, { isActive: false }, adminUser);
+      await service.update(
+        propertyId,
+        tenantId,
+        { isActive: false },
+        adminUser,
+      );
 
       expect(
         listingOperationalTrustService.syncActiveListingsAfterDegradation,

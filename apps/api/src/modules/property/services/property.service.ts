@@ -55,8 +55,8 @@ export class PropertyService {
     );
     const property =
       dto.slug === undefined
-        ? await this.propertyRepository.createWithGeneratedSlug(data)
-        : await this.propertyRepository.create(data);
+        ? await this.propertyRepository.createWithGeneratedSlug(data, true)
+        : await this.propertyRepository.create(data, true);
 
     return PropertyResponseDto.fromEntity(property);
   }

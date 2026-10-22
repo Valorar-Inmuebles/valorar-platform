@@ -26,8 +26,8 @@ async function bounded<T>(
   }
 }
 
-/** Deliberately no Nest provider/scheduler: real storage/cache ports are not
- * accredited. Tests wire this coordinator to in-memory adapters only. */
+/** Bound in Nest with fail-closed storage and image-delivery ports; no recovery
+ * scheduler or execution gate is enabled until external boundaries are proven. */
 export class PropertyRecoveryService {
   constructor(
     private readonly repository: PropertyRecoveryRepository,

@@ -12,6 +12,11 @@ import { PropertyWebRepository } from './web/property-web.repository';
 import { PropertyWebTransport } from './web/property-web.transport';
 import { PropertyWebWorker } from './web/property-web.worker';
 import { PropertyWebController } from './web/property-web.controller';
+import { R2PropertyObjectAdapter } from './recovery/r2-property-object.adapter';
+import { PropertyRecoveryRepository } from './recovery/property-recovery.repository';
+import { PropertyRecoveryService } from './recovery/property-recovery.service';
+import { PrismaService } from '../../prisma/prisma.service';
+import { PropertyImageCacheAdapter } from './recovery/property-image-cache.adapter';
 
 @Module({
   imports: [AuthModule],
@@ -24,6 +29,31 @@ import { PropertyWebController } from './web/property-web.controller';
     PropertyWebRepository,
     PropertyWebTransport,
     PropertyWebWorker,
+    {
+      provide: R2PropertyObjectAdapter,
+      inject: [PrismaService],
+      // Credential exclusivity is not inspectable through S3; an operator must
+      // inventory and restrict every writer before this can be enabled.
+      useFactory: (prisma: PrismaService) =>
+        new R2PropertyObjectAdapter(prisma),
+    },
+    PropertyRecoveryRepository,
+    PropertyImageCacheAdapter,
+    {
+      provide: PropertyRecoveryService,
+      inject: [
+        PropertyRecoveryRepository,
+        R2PropertyObjectAdapter,
+        PropertyImageCacheAdapter,
+        PropertyWebWorker,
+      ],
+      useFactory: (
+        repository: PropertyRecoveryRepository,
+        objects: R2PropertyObjectAdapter,
+        caches: PropertyImageCacheAdapter,
+        web: PropertyWebWorker,
+      ) => new PropertyRecoveryService(repository, objects, caches, web),
+    },
     PropertyDeletionEngineRepository,
     PropertyDeletionEngineService,
     PropertyPermanentDeletionRepository,

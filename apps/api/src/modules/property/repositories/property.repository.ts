@@ -1,4 +1,5 @@
 import { ConflictException, Injectable } from '@nestjs/common';
+import { createHash } from 'node:crypto';
 import { propertySlugCandidate } from '@repo/property-rules';
 import { Prisma, Property } from '../../../../generated/prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
@@ -27,17 +28,60 @@ export interface FindManyPropertiesOptions {
 export class PropertyRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  create(data: CreatePropertyData): Promise<PropertyRecord> {
-    return this.prisma.property
-      .create({
-        data,
-        include: propertyInclude,
-      })
-      .catch(throwPropertyIdentityConflict);
+  create(
+    data: CreatePropertyData,
+    certifyNewIdentity = false,
+  ): Promise<PropertyRecord> {
+    const create = async () => {
+      if (!certifyNewIdentity)
+        return this.prisma.property.create({ data, include: propertyInclude });
+      // Only the ordinary POST Property path may issue this proof. A root and its
+      // evidence either commit together or neither exists. Imported/bulk roots
+      // never enter this branch; the INSERT triggers capture both observation clocks.
+      return this.prisma.$transaction(async (tx) => {
+        const property = await tx.property.create({
+          data,
+          include: propertyInclude,
+        });
+        if (!property.contractHistoryTrackedSince)
+          throw new Error('Property history observation is not installed');
+        const evidenceRef = `property-create:v1:${property.id}`;
+        const evidenceDigest = createHash('sha256')
+          .update(
+            JSON.stringify([
+              evidenceRef,
+              property.tenantId,
+              property.createdById,
+              property.contractHistoryTrackedSince.toISOString(),
+            ]),
+          )
+          .digest('hex');
+        await tx.propertyContractHistoryEvidence.create({
+          data: {
+            tenantId: property.tenantId,
+            propertyId: property.id,
+            origin: 'VERIFIED_NEW_IDENTITY',
+            coverageFrom: property.contractHistoryTrackedSince,
+            evidenceRef,
+            evidenceDigest,
+          },
+        });
+        // The Property INSERT trigger also inserts PropertyStorageCoverage.
+        // Do not manufacture coverage for existing roots or absent triggers.
+        const coverage = await tx.propertyStorageCoverage.findUnique({
+          where: { propertyId: property.id },
+        });
+        if (coverage?.tenantId !== property.tenantId)
+          throw new Error('Property storage observation is not installed');
+        return property;
+      });
+    };
+    return create().catch(throwPropertyIdentityConflict);
   }
 
   async createWithGeneratedSlug(
     data: CreatePropertyData,
+    certifyNewIdentity = false,
   ): Promise<PropertyRecord> {
     const base = data.slug;
     // Only compact slug strings, tenant-scoped. Reserve room for numeric suffixes
@@ -65,7 +109,7 @@ export class PropertyRepository {
       while (used.has(propertySlugCandidate(base, ordinal))) ordinal++;
       const slug = propertySlugCandidate(base, ordinal);
       try {
-        return await this.create({ ...data, slug });
+        return await this.create({ ...data, slug }, certifyNewIdentity);
       } catch (error) {
         if (
           propertyIdentityConflict(error) === 'PROPERTY_IDENTITY_RESERVED_SLUG'

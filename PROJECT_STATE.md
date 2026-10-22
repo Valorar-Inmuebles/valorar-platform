@@ -53,6 +53,21 @@ Integración Property (GEO-002): FKs en Property + Admin select/autocomplete + W
 
 ## Estado Actual
 
+**Eliminación Property — alta ordinaria local:** POST Property registra evidencia
+`VERIFIED_NEW_IDENTITY` en la misma transacción que el INSERT y exige cobertura
+storage creada por trigger. No acredita raíces legacy/import/seed ni levanta
+`E3_NOT_READY`; adaptadores reales, destinos y operación productiva siguen NO-GO.
+
+**E4 R2 local:** PUT controlado nuevo guarda metadata de adquisición y scope;
+adaptador R2 verifica ledger y HEAD. La ruta DELETE ordinaria exige exclusividad
+acreditada, lease y marcador durable con observación previa; su binding Nest
+sigue OFF hasta verificar credenciales/otros accesos R2. Coordinador enlazado
+con verificación de URL pública de imágenes fail-closed hasta acreditar la
+política no-store de toda la cadena de entrega. Web usa outbox Next/Vercel y
+probes por destino con headers CDN revisados; destinos productivos aún requieren
+onboarding y verificación. Sin scheduler ni
+liberación de `E3_NOT_READY`. No se realizaron DELETE remotos.
+
 **Preparación de publicación E1–E4 (2026-10-21):** serie de commits locales,
 sin push ni aplicación productiva. Producción verificada sólo en lectura: 31
 migraciones aplicadas, 001–010 pendientes. La 007 no admite convivencia transparente

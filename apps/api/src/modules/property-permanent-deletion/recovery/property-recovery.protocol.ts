@@ -34,8 +34,8 @@ export interface ObjectObservation {
   receiptDigest: string;
   scope: 'SIMULATED' | 'PROVIDER_VERIFIED';
 }
-/** No implementation is bound in the application. Exact generation, create-once
- * namespace and conditional delete are mandatory, including concurrent retries. */
+/** Exact acquisition and create-once namespace are required. The R2 binding
+ * remains closed until single-writer exclusivity is independently verified. */
 export interface PropertyDeletionObjectPort {
   inspect(identity: ObjectIdentity): Promise<ObjectObservation>;
   deleteExact(identity: ObjectIdentity, idempotencyKey: string): Promise<void>;

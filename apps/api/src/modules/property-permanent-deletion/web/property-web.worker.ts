@@ -144,8 +144,11 @@ export class PropertyWebWorker implements OnModuleInit, OnModuleDestroy {
       !/^\d+$/.test(h['x-property-revision'] ?? '') ||
       Number(h['x-property-revision']) < task.revision ||
       !h['cache-control']?.includes('no-store') ||
+      !h['cdn-cache-control']?.includes('no-store') ||
+      !h['vercel-cdn-cache-control']?.includes('no-store') ||
+      (h['age'] !== undefined && Number(h['age']) > 0) ||
       ['x-vercel-cache', 'x-nextjs-cache', 'cf-cache-status'].some((key) =>
-        /^(HIT|STALE)$/i.test(h[key] ?? ''),
+        /^(HIT|STALE|UPDATING|REVALIDATED)$/i.test(h[key] ?? ''),
       )
     )
       throw new WebRetirementError('VERIFICATION');
