@@ -29,7 +29,7 @@ export const CONTACT_OFFICES: ContactOffice[] = [
     id: "casa-central",
     title: "Casa Central",
     address: "Cnel. Ramón L. Falcón 1695, CP 1424\nCapital Federal",
-    phones: ["4926-0880", "4902-8557"],
+    phones: ["4902-8650", "4902-8557"],
     whatsappPhone: "5491144736714",
     whatsappDisplay: "114-473-6714",
     latitude: -34.6206,
