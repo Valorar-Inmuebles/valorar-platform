@@ -80,3 +80,9 @@ export async function deleteDevelopmentImage(
     cache: "no-store",
   });
 }
+
+export async function deleteDevelopmentImages(developmentId: string, ids: string[]): Promise<AdminDevelopmentImage[]> {
+  return apiFetch<AdminDevelopmentImage[]>('/development-images/batch/remove', {
+    method: 'DELETE', body: JSON.stringify({ developmentId, ids }), cache: 'no-store',
+  });
+}

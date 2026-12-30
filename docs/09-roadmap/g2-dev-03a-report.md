@@ -1,0 +1,25 @@
+# G2-DEV-03A — integración de Características en Datos generales
+
+**Fecha:** 2026-12-28. **Rama:** `feature/admin-v2-ux`, HEAD `3e86b59443989b26bf009b77e3cefa12ca1580d1`. Corrección local sin commit, push, merge ni despliegue. **La UAT de G2-DEV-03 no está aprobada; falta evidencia visual/funcional autenticada de UAT humana.** Sin migraciones, cambios en `apps/web` ni escrituras automáticas de prueba en Neon/R2.
+
+> **Actualización RELEASE-PRE (posterior al informe original):** el operador confirmó que la UAT funcional de Emprendimientos y Tipologías, incluidas las correcciones G2-DEV-03A, funciona correctamente y aprobó funcionalmente también Propiedades y Comercialización. La afirmación anterior documenta el estado *al emitir este informe*; no se acreditó aquí una matriz visual completa por SUPER_ADMIN (con tenant), TENANT_ADMIN y AGENT, ni por desktop y viewport angosto. La evidencia técnica y el dictamen del release están en [release-pre-production-readiness.md](release-pre-production-readiness.md).
+
+## Hallazgo y causa de la omisión
+
+El formulario de alta no cargaba catálogo ni mostraba Características. El detalle de edición montaba `DevelopmentFeatureManager` **después** de `DevelopmentForm`, fuera de sus botones generales, y ofrecía «Guardar características». Además Comercialización estaba después de Ubicación. Las pruebas anteriores comprobaban el wizard, utilidades y acciones por separado: montaban el formulario de alta sin datos de catálogo y no inspeccionaban la composición conjunta, el detalle de edición ni la persistencia de asignaciones en la secuencia de guardado/publicación. Por ello no detectaron las tres diferencias de UAT.
+
+## Corrección y contrato
+
+- Se contrastó la composición real de `property-form.tsx`: sección Comercialización antes de Ubicación, `PropertyCatalogPicker` a continuación de Ubicación y botones al pie de todas las secciones. Alta y edición de Development usan ahora la **misma** composición de `DevelopmentForm`; edición mantiene su card Estado después de Características. Las dos rutas cargan el catálogo G2 y edición carga además las asignaciones históricas. Se eliminó el gestor y su botón independiente; no se anidan formularios.
+- Las selecciones comienzan en estado local antes de existir ID. El guardado general obtiene/retiene el ID, aplica el PATCH diferencial de datos y comercialización cuando corresponda y, sólo cuando cambió la selección, invoca la sustitución tenant-scoped `PUT /developments/:id/features` con `featureAssignmentPayload` compartido, que conserva valores históricos. El catálogo sigue aplicando contexto `DEVELOPMENT` y sus reglas `LEGACY`/`ENFORCED`. Se mantienen los contratos y permisos existentes de API, sin simular atomicidad entre POST/PATCH/PUT.
+- Ante fallo de asignaciones no se navega, abre revisión ni publica. El formulario conserva campos y selección; el ID conocido impide duplicar el alta. El baseline de un PATCH general confirmado avanza antes del PUT, de modo que el reintento no repite esa escritura; si falla el PATCH, la selección queda pendiente. Una respuesta de creación sin ID continúa bloqueando el reintento incierto y pide comprobación del listado.
+
+## Validación técnica
+
+- `lib/development/g2-dev-03-wizard.spec.ts` monta el picker real y el formulario en ambos modos, comprueba el orden por hermanos DOM, las acciones al final, ausencia de guardado separado y de formularios anidados, selección pre-ID, borrador, avance a Unidades/Imágenes, errores parciales y reintentos sin POST/PATCH duplicado. Monta además `DevelopmentPublicationProvider` + control + formulario para verificar que edición no abre la revisión con PUT fallido; el botón de publicación del alta se prueba como submit externo real.
+- Admin: **72 archivos / 438 pruebas aprobadas** antes de la última prueba adicional; luego la suite focal **9/9**. Typecheck Admin, ESLint focalizado, build Admin y `git diff --check` aprobados. La API no cambió para este gate; se conservan sus pruebas y build de G2-DEV-03.
+- Build Admin recompilado y servido en `:3011` (PID observado 21880); API compilada en `:3002` (PID observado 39028, hijo del wrapper 33128) bajo `db-development.ts api-compiled --enable-g2-uat-writes`, sin cambio de política. Lecturas HTTP `/login` y `/api/docs` 200. La disponibilidad y los PIDs son observaciones transitorias; reconfirmarlos justo antes de la UAT.
+
+## Re-UAT humana pendiente
+
+Por rol autorizado y viewport desktop/angosto: alta → verificar Comercialización, Ubicación, Características en ese orden y pie general después; seleccionar características antes de guardar, guardar borrador, reabrir y confirmar persistencia. Repetir en edición incluyendo históricos, guardar cambios y avanzar a Unidades/Imágenes. Probar errores parciales controlados sin provocar escrituras automáticas, recuperación por ID y publicación explícita sólo tras persistir selecciones. Registrar IDs, rol, tenant, capturas y resultado por escenario. Mantener la guía restante de [G2-DEV-03](g2-dev-03-report.md). Al cerrar la ventana UAT, detener servicios o volver API al wrapper read-only según el procedimiento operativo.

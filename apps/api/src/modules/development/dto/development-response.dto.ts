@@ -41,6 +41,12 @@ export class DevelopmentResponseDto {
   @ApiProperty()
   isActive: boolean;
 
+  @ApiProperty()
+  publicationEnabled: boolean;
+
+  @ApiPropertyOptional()
+  publicationDecidedAt: Date | null;
+
   @ApiPropertyOptional()
   street: string | null;
 
@@ -70,6 +76,9 @@ export class DevelopmentResponseDto {
 
   @ApiPropertyOptional()
   neighborhoodId: string | null;
+
+  @ApiPropertyOptional()
+  subNeighborhoodId: string | null;
 
   @ApiPropertyOptional()
   provinceName: string | null;
@@ -144,6 +153,8 @@ export class DevelopmentResponseDto {
       description: development.description,
       status: development.status,
       isActive: development.isActive,
+      publicationEnabled: development.publicationEnabled,
+      publicationDecidedAt: development.publicationDecidedAt,
       street: development.street,
       streetNumber: development.streetNumber,
       neighborhood: location.neighborhood,
@@ -154,6 +165,7 @@ export class DevelopmentResponseDto {
       provinceId: location.provinceId,
       localityId: location.localityId,
       neighborhoodId: location.neighborhoodId,
+      subNeighborhoodId: development.subNeighborhoodId,
       provinceName: location.provinceName,
       localityName: location.localityName,
       neighborhoodName: location.neighborhoodName,

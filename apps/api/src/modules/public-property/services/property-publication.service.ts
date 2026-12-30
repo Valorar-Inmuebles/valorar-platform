@@ -43,6 +43,7 @@ export class PropertyPublicationService {
             listings: {
               some: {
                 tenantId,
+                publicationEnabled: true,
                 OR: [
                   { status: { in: ['RESERVED', 'CLOSED'] } },
                   {

@@ -32,6 +32,7 @@ import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { TenantGuard } from '../../auth/guards/tenant.guard';
 import { StorageUploadUrlResponseDto } from '../../storage/dto/storage-upload-url-response.dto';
 import { CreatePropertyImageDto } from '../dto/create-property-image.dto';
+import { DeletePropertyImagesDto } from '../dto/delete-property-images.dto';
 import { CreatePropertyImageUploadUrlDto } from '../dto/create-property-image-upload-url.dto';
 import { ListPropertyImagesQueryDto } from '../dto/property-image-query.dto';
 import { PropertyImageResponseDto } from '../dto/property-image-response.dto';
@@ -188,5 +189,14 @@ export class PropertyImageController {
   @ApiNotFoundResponse({ description: 'Property image not found' })
   remove(@Param('id') id: string, @CurrentTenant() tenantId: string) {
     return this.propertyImageService.remove(id, tenantId);
+  }
+
+  @Delete('batch/remove')
+  @ApiOperation({ summary: 'Unlink selected property images atomically' })
+  removeBatch(
+    @CurrentTenant() tenantId: string,
+    @Body() dto: DeletePropertyImagesDto,
+  ) {
+    return this.propertyImageService.removeBatch(dto, tenantId);
   }
 }

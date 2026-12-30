@@ -1,18 +1,21 @@
 "use client";
 
-import Link from "next/link";
+import { SystemIcon } from "@repo/icons";
 
 import { useRouter } from "next/navigation";
 
 import { useState, useTransition } from "react";
 
 import { Button } from "@repo/ui/button";
+import { AdminIconLink } from "@/components/shared/admin-icon-link";
+import { AdminIconButton } from "@/components/shared/admin-icon-button";
 import { DropdownMenu } from "@repo/ui/dropdown-menu";
 import { ConfirmModal } from "@repo/ui/modal";
 
 import { useToast } from "@repo/ui/toast";
 
 import { PropertyArchiveModalContent } from "@/components/property/property-archive-modal-content";
+import { PropertyDeletionPanel } from "@/components/property/property-deletion-panel";
 
 import {
   archivePropertyAction,
@@ -22,7 +25,7 @@ import {
 import type { AdminProperty } from "@/lib/api/types/property";
 import type { PropertyListItem } from "@repo/shared-types";
 
-type LifecycleProperty = Pick<AdminProperty, "id" | "title" | "isActive">;
+type LifecycleProperty = Pick<AdminProperty, "id" | "title" | "isActive"> & Pick<Partial<AdminProperty>, "internalCode">;
 
 type PropertyRowActionsProps = {
   property: LifecycleProperty;
@@ -38,6 +41,7 @@ type PropertyLifecycleActionsProps = {
   activeListingsCount?: number;
   presentation?: "buttons" | "menu";
   capabilities?: PropertyListItem["capabilities"];
+  canManageDeletion?: boolean;
 };
 
 export function PropertyLifecycleActions({
@@ -45,11 +49,13 @@ export function PropertyLifecycleActions({
   activeListingsCount = 0,
   presentation = "buttons",
   capabilities,
+  canManageDeletion = false,
 }: PropertyLifecycleActionsProps) {
   const router = useRouter();
   const { toast } = useToast();
   const [showArchiveModal, setShowArchiveModal] = useState(false);
   const [showRestoreModal, setShowRestoreModal] = useState(false);
+  const [showDeletionReview, setShowDeletionReview] = useState(false);
   const [isPending, startTransition] = useTransition();
 
   const handleArchive = () => {
@@ -85,7 +91,7 @@ export function PropertyLifecycleActions({
   const allowed = property.isActive
     ? (capabilities?.canArchive ?? true)
     : (capabilities?.canRestore ?? true);
-  if (!allowed) return null;
+  if (!allowed && !(canManageDeletion && !property.isActive)) return null;
 
   const lifecycleAction = property.isActive
     ? {
@@ -106,13 +112,18 @@ export function PropertyLifecycleActions({
         <DropdownMenu
           ariaLabel="Más acciones de la propiedad"
           asChild
+          align="end"
           disabled={isPending}
           trigger={
-            <Button variant="secondary" size="sm">
-              Más acciones
-            </Button>
+            <AdminIconButton
+              label="Más acciones de la propiedad"
+              icon={<svg viewBox="0 0 24 24" fill="currentColor" className="size-4" aria-hidden="true"><circle cx="5" cy="12" r="1.7" /><circle cx="12" cy="12" r="1.7" /><circle cx="19" cy="12" r="1.7" /></svg>}
+            />
           }
-          items={[lifecycleAction]}
+          items={[
+            ...(allowed ? [lifecycleAction] : []),
+            ...(canManageDeletion && !property.isActive ? [{ id: "deletion-review", label: "Eliminación definitiva", destructive: true, onSelect: () => setShowDeletionReview(true) }] : []),
+          ]}
         />
       ) : property.isActive ? (
         <Button
@@ -150,6 +161,9 @@ export function PropertyLifecycleActions({
         loading={isPending}
       />
 
+      {showDeletionReview && canManageDeletion && !property.isActive &&
+        <PropertyDeletionPanel property={property} onClose={() => setShowDeletionReview(false)} />}
+
       <ConfirmModal
         open={showRestoreModal}
         onClose={() => setShowRestoreModal(false)}
@@ -176,25 +190,27 @@ export function PropertyRowActions({
   capabilities,
 }: PropertyRowActionsProps) {
   return (
-    <div className="flex flex-wrap justify-end gap-2">
+    <div className="flex flex-nowrap items-center justify-end gap-2 whitespace-nowrap">
       {publicUrl ? (
-        <Link href={publicUrl} target="_blank" rel="noopener noreferrer">
-          <Button variant="outline-secondary" size="sm">
-            Ver en web
-          </Button>
-        </Link>
+        <AdminIconLink
+          href={publicUrl}
+          label="Ver en web"
+          icon={<SystemIcon name="publication" className="size-3.5" />}
+          external
+        />
       ) : null}
       {(capabilities?.canEdit ?? true) ? (
-        <Link href={`/propiedades/${property.id}`}>
-          <Button variant="secondary" size="sm">
-            Editar
-          </Button>
-        </Link>
+        <AdminIconLink
+          href={`/propiedades/${property.id}`}
+          label="Editar"
+          icon={<SystemIcon name="edit" className="size-3.5" />}
+        />
       ) : null}
       <PropertyLifecycleActions
         property={property}
         activeListingsCount={activeListingsCount}
         capabilities={capabilities}
+        presentation="menu"
       />
     </div>
   );

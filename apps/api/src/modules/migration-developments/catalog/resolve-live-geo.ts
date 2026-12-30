@@ -103,6 +103,7 @@ export async function resolveLiveGeo(input: {
   const localities = await input.prisma.locality.findMany({
     where: {
       provinceId: province.id,
+      legacyVisible: true,
       OR: [
         { slug: localitySlug },
         { search: localitySearch },

@@ -8,6 +8,7 @@ import type {
   PropertyDeletionOperationSummary,
 } from "@repo/shared-types";
 import { Card } from "@repo/ui/card";
+import { SidePanel, SidePanelContent, SidePanelDescription, SidePanelFooter, SidePanelHeader, SidePanelTitle } from "@repo/ui/side-panel";
 import { Button } from "@repo/ui/button";
 import { ConfirmModal } from "@repo/ui/modal";
 import { Input } from "@repo/ui/input";
@@ -58,6 +59,7 @@ export function DeletionOperationStatus({
 
 export function PropertyDeletionPanel({
   property,
+  onClose = () => {},
 }: {
   property: {
     id: string;
@@ -65,6 +67,7 @@ export function PropertyDeletionPanel({
     internalCode?: string | null;
     isActive: boolean;
   };
+  onClose?: () => void;
 }) {
   const [review, setReview] = useState<PropertyDeletionReview | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -194,10 +197,18 @@ export function PropertyDeletionPanel({
     </div>
   );
   return (
-    <Card className="space-y-4 p-5" id="eliminacion-definitiva">
-      <h2 className="font-semibold">Eliminación definitiva</h2>
-      {details}
-      <div className="flex flex-wrap gap-2">
+    <>
+      <SidePanel open onClose={() => { if (!busy && !open) onClose(); }} width="lg">
+        <SidePanelHeader><SidePanelTitle>Revisión de eliminación definitiva</SidePanelTitle>
+          <SidePanelDescription>Comprobá los bloqueos antes de solicitar una eliminación.</SidePanelDescription></SidePanelHeader>
+        <SidePanelContent><div className="space-y-4" id="eliminacion-definitiva">{details}
+          {review?.latestOperation && <>
+            <DeletionOperationStatus operation={review.latestOperation} />
+            <Link className="text-sm underline" href={`/propiedades/eliminacion/${review.latestOperation.id}`}>
+              Ver seguimiento de la operación
+            </Link>
+          </>}</div></SidePanelContent>
+        <SidePanelFooter>
         <Button
           variant="outline-secondary"
           disabled={busy}
@@ -222,18 +233,8 @@ export function PropertyDeletionPanel({
               Eliminar definitivamente
             </Button>
           )}
-      </div>
-      {review?.latestOperation && (
-        <>
-          <DeletionOperationStatus operation={review.latestOperation} />
-          <Link
-            className="text-sm underline"
-            href={`/propiedades/eliminacion/${review.latestOperation.id}`}
-          >
-            Ver seguimiento de la operación
-          </Link>
-        </>
-      )}
+        </SidePanelFooter>
+      </SidePanel>
       <ConfirmModal
         open={open}
         onClose={() => {
@@ -268,7 +269,7 @@ export function PropertyDeletionPanel({
           </div>
         }
       />
-    </Card>
+    </>
   );
 }
 

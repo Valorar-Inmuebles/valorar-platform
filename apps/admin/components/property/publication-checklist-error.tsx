@@ -45,6 +45,7 @@ export function PublicationChecklistError({
                 {href ? (
                   <Link
                     href={href}
+                    prefetch={false}
                     className="font-medium text-primary underline-offset-2 hover:underline"
                   >
                     {label}
@@ -64,6 +65,7 @@ export function PublicationChecklistError({
             <Link
               key={group.id}
               href={group.href}
+              prefetch={false}
               className="inline-flex items-center rounded-md border border-border bg-background px-3 py-1.5 text-sm font-medium text-foreground hover:bg-zinc-50"
             >
               {group.label}

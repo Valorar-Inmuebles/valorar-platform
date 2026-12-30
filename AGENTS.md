@@ -18,6 +18,30 @@ Al iniciar una nueva sesión:
 4. docs/03-database/*
 5. docs/04-modules/*
 
+Para cualquier intervención frontend de Admin, leer además
+`docs/07-admin/admin-v2-design-system.md` y contrastar los componentes reales
+de `packages/ui/src`, `apps/admin/app/admin-v2.css` y el listado de Propiedades.
+
+**Acciones sólo con icono en Admin:** aplicar obligatoriamente el patrón `Tooltip`
+documentado en `docs/07-admin/admin-v2-design-system.md` (hover y foco,
+`aria-label`, sin `title` nativo ni duplicados), incluyendo primitives y SidePanels.
+
+**Aplicación obligatoria de Admin V2 (Mira):** reutilizar tokens y primitives
+normalizadas de tablas, filtros, selección, botones, badges, paginación y tabs
+antes de cambiar una pantalla. No crear variantes visuales por módulo ni
+controles nativos con apariencia distinta. Conservar permisos, contexto tenant,
+accesibilidad y las consultas paginadas existentes.
+
+**Inventario operativo de componentes aprobados (G2-DEV-03):** consultar la tabla
+de rutas reales y usos obligatorios en `docs/07-admin/admin-v2-design-system.md`
+antes de crear formularios o controles. `AdminQuantityInput` para cantidades
+enteras con límites del dominio; `AdminLocationEditor` para búsqueda/mapa;
+`AdminInternalCodeField` para códigos internos; `AdminTable` y `AdminIconButton`
+para acciones de tabla. Reutilizar `Tabs`, `SidePanel`, `CopyInput`, `Textarea`,
+`Select`, `Tooltip`, `ConfirmModal` y galería existentes. No crear clones ni
+usar `input type="number"` para cantidades enteras, coordenadas, superficies
+o importes. Conservar valores históricos sin normalización masiva.
+
 ---
 
 # Regla principal

@@ -8,6 +8,7 @@ import {
   PropertyDeletionPanel,
   DeletionOperationStatus,
 } from "@/components/property/property-deletion-panel";
+import { PropertyLifecycleActions } from "@/components/property/property-row-actions";
 import { TenantDeletionConfiguration } from "@/components/platform/tenant-deletion-configuration";
 import type {
   PropertyDeletionReview,
@@ -90,6 +91,25 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 describe("E4 Admin controls", () => {
+  it("opens the read-only review from the archived property's action menu only for TENANT_ADMIN", async () => {
+    await render(createElement(PropertyLifecycleActions, { property, presentation: "menu", canManageDeletion: false }));
+    expect(screen.queryByText("Eliminación definitiva")).toBeNull();
+    expect(readDeletionReview).not.toHaveBeenCalled();
+
+    await act(async () => root.render(createElement(ToastProvider, null,
+      createElement(PropertyLifecycleActions, { property, presentation: "menu", canManageDeletion: true }))));
+    expect(readDeletionReview).not.toHaveBeenCalled();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Más acciones de la propiedad" })));
+    await act(async () => fireEvent.click(screen.getByRole("menuitem", { name: "Eliminación definitiva" })));
+    await waitFor(() => expect(readDeletionReview).toHaveBeenCalledWith(property.id));
+    expect(screen.getByText("Revisión de eliminación definitiva")).toBeTruthy();
+    expect(requestPropertyDeletion).not.toHaveBeenCalled();
+
+    await act(async () => root.render(createElement(ToastProvider, null,
+      createElement(PropertyLifecycleActions, { property: { ...property, isActive: true }, presentation: "menu", canManageDeletion: true }))));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Más acciones de la propiedad" })));
+    expect(screen.queryByRole("menuitem", { name: "Eliminación definitiva" })).toBeNull();
+  });
   it("shows a connection error instead of leaving an apparently usable configuration", async () => {
     vi.mocked(readDeletionConfiguration).mockRejectedValue(
       new Error("network"),

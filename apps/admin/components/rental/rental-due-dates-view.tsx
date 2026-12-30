@@ -23,6 +23,7 @@ import {
 } from "@repo/ui/admin-table";
 import { Badge, type BadgeVariant } from "@repo/ui/badge";
 import { Button } from "@repo/ui/button";
+import { Tooltip } from "@repo/ui/tooltip";
 import { DropdownMenu } from "@repo/ui/dropdown-menu";
 import { FilterBar, type ActiveFilter } from "@repo/ui/filter-bar";
 import { Input } from "@repo/ui/input";
@@ -218,23 +219,23 @@ export function RentalDueDatesView({
             ]}
           />
           <div className="flex items-center self-end rounded-lg border border-border bg-surface">
-            <Button
+            <Tooltip content="Mes anterior"><Button
               variant="ghost"
               aria-label="Mes anterior"
               onClick={() => navigate({ month: shiftMonth(filters.month, -1) })}
             >
               ←
-            </Button>
+            </Button></Tooltip>
             <span className="min-w-44 px-3 text-center text-sm font-semibold capitalize text-foreground">
               {monthLabel(filters.month)}
             </span>
-            <Button
+            <Tooltip content="Mes siguiente"><Button
               variant="ghost"
               aria-label="Mes siguiente"
               onClick={() => navigate({ month: shiftMonth(filters.month, 1) })}
             >
               →
-            </Button>
+            </Button></Tooltip>
           </div>
         </div>
 
@@ -290,7 +291,7 @@ export function RentalDueDatesView({
           onClearAll={clearFilters}
         />
 
-        <AdminTable className="min-w-[1040px]">
+        <AdminTable className="admin-ui-table min-w-[1040px]">
           <AdminTableHead>
             <tr>
               <AdminTableHeader

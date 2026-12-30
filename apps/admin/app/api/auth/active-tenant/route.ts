@@ -1,13 +1,13 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { getApiBaseUrl } from "@/lib/api/client";
-import { buildActiveTenantCookie } from "@/lib/auth/active-tenant";
+import { buildActiveTenantCookie, clearActiveTenantCookieOptions } from "@/lib/auth/active-tenant";
 import { ACCESS_TOKEN_COOKIE } from "@/lib/auth/constants";
 import type { AuthUser } from "@/lib/auth/types";
 import type { PlatformTenantOption } from "@/lib/api/types/platform-tenant";
 
 type ActiveTenantBody = {
-  tenantId?: string;
+  tenantId?: string | null;
 };
 
 export async function POST(request: Request) {
@@ -22,9 +22,10 @@ export async function POST(request: Request) {
     );
   }
 
-  const tenantId = body.tenantId?.trim();
+  const returnToPlatform = body.tenantId === null;
+  const tenantId = typeof body.tenantId === "string" ? body.tenantId.trim() : null;
 
-  if (!tenantId) {
+  if (!returnToPlatform && !tenantId) {
     return NextResponse.json(
       { message: "tenantId es obligatorio." },
       { status: 400 },
@@ -61,6 +62,12 @@ export async function POST(request: Request) {
     );
   }
 
+  if (returnToPlatform) {
+    const response = NextResponse.json({ ok: true, tenantId: null });
+    response.cookies.set(clearActiveTenantCookieOptions());
+    return response;
+  }
+
   const optionsResponse = await fetch(`${getApiBaseUrl()}/platform/tenants/options`, {
     headers: authHeaders,
     cache: "no-store",
@@ -84,6 +91,6 @@ export async function POST(request: Request) {
   }
 
   const response = NextResponse.json({ ok: true, tenantId });
-  response.cookies.set(buildActiveTenantCookie(tenantId));
+  response.cookies.set(buildActiveTenantCookie(tenantId!));
   return response;
 }

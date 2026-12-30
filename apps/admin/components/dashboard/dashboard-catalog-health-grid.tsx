@@ -68,11 +68,11 @@ export function DashboardCatalogHealthGrid({
         <h2 className="text-sm font-semibold text-foreground">
           Estado del catálogo
         </h2>
-        <p className="mt-0.5 text-xs text-muted">
+        <p className="mt-1 text-xs text-muted">
           Propiedades activas que necesitan completarse.
         </p>
       </div>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5 lg:gap-4">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         {HEALTH_ITEMS.map((item) => {
           const value = catalogHealth[item.key];
           return (

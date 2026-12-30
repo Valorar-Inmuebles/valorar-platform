@@ -13,6 +13,7 @@ import {
 import { PropertyEmptyState } from "@/components/property/property-empty-state";
 import { PropertyPriceForm } from "@/components/property/property-price-form";
 import { PropertyPriceTable } from "@/components/property/property-price-table";
+import { availablePriceCurrencies } from "@/lib/property/price-currencies";
 import type { AdminPropertyPrice } from "@/lib/api/types/property-price";
 import type { PropertyListingStatus } from "@/lib/api/types/property-listing";
 
@@ -61,15 +62,15 @@ export function PropertyPriceManager({
 
   return (
     <>
-      <div className="mb-4 flex justify-end">
+      {availablePriceCurrencies(prices).length > 0 && <div className="mb-4 flex justify-end">
         <Button onClick={openCreate}>Agregar precio</Button>
-      </div>
+      </div>}
 
       {prices.length === 0 ? (
         <PropertyEmptyState
           title="Sin precios"
           description="Agregá al menos un precio para poder publicar esta operación. El primero será principal automáticamente."
-          action={<Button onClick={openCreate}>Agregar precio</Button>}
+          action={availablePriceCurrencies(prices).length > 0 ? <Button onClick={openCreate}>Agregar precio</Button> : undefined}
         />
       ) : (
         <PropertyPriceTable
@@ -105,6 +106,7 @@ export function PropertyPriceManager({
               mode={panelMode}
               price={editingPrice ?? undefined}
               isFirstPrice={prices.length === 0}
+              availableCurrencies={availablePriceCurrencies(prices)}
               onSuccess={handleFormSuccess}
               onCancel={closePanel}
             />

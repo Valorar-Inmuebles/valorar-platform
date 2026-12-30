@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { Button } from "@repo/ui/button";
 import { DevelopmentForm } from "@/components/development/development-form";
+import { listPropertyFeatures } from "@/lib/api/property-feature";
+import { listTenantCatalog } from "@/lib/api/real-estate-catalog";
 import { ApiErrorPanel } from "@/components/shared/api-error-panel";
 import { PageShell } from "@/components/shared/page-shell";
 import { SuperAdminTenantEmptyState } from "@/components/shared/super-admin-tenant-empty-state";
@@ -33,18 +35,21 @@ export default async function EmprendimientoCrearPage() {
   }
 
   try {
+    const [catalog, groups, features, sets] = await Promise.all([
+      listPropertyFeatures({ isActive: true }), listTenantCatalog("groups"),
+      listTenantCatalog("features"), listTenantCatalog("option-sets"),
+    ]);
     return (
       <PageShell
         title="Nuevo emprendimiento"
         description="Completá los datos principales del emprendimiento."
         breadcrumbs={developmentCreateBreadcrumbs()}
-        actions={
-          <Link href="/emprendimientos">
-            <Button variant="secondary">Volver al listado</Button>
-          </Link>
-        }
+        actions={<div className="flex flex-wrap gap-2">
+          <Link href="/emprendimientos"><Button variant="secondary">Volver al listado</Button></Link>
+          <Button type="submit" form="development-form" data-publication-intent="review">Publicar en web</Button>
+        </div>}
       >
-        <DevelopmentForm mode="create" />
+        <DevelopmentForm mode="create" catalog={catalog} groups={groups.items} features={features.items} sets={sets.items} />
       </PageShell>
     );
   } catch (error) {

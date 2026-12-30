@@ -287,6 +287,8 @@ export function Select({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={listId}
+        aria-invalid={state === "error" || undefined}
+        aria-describedby={state === "error" ? ctx?.errorId : undefined}
         onClick={() => (open ? close() : openWith(value))}
         onKeyDown={handleKeyDown}
         className={cn(

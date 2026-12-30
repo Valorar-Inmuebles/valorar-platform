@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { useFormFieldCtx, type FieldState } from "./form-field";
 import { useFloatingPanel } from "./hooks/use-floating-panel";
 import { cn } from "./lib/cn";
+import { Tooltip } from "./tooltip";
 import {
   firstEnabledIndex,
   lastEnabledIndex,
@@ -224,7 +225,7 @@ export function SearchCombobox({
           </span>
         ) : null}
         {clearable && value && !disabled ? (
-          <button
+          <Tooltip content="Limpiar selección"><button
             type="button"
             aria-label="Limpiar selección"
             onClick={() => {
@@ -237,7 +238,7 @@ export function SearchCombobox({
             className="mr-1 flex size-6 items-center justify-center rounded text-muted hover:bg-surface-alt hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
           >
             ×
-          </button>
+          </button></Tooltip>
         ) : null}
       </div>
 

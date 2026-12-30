@@ -17,11 +17,11 @@ import { PropertyLocationSearchService } from '../services/property-location-sea
 @ApiTags('Properties')
 @UseGuards(JwtAuthGuard, TenantGuard, PermissionsGuard)
 @RequireTenant()
-@Controller('properties')
+@Controller()
 export class PropertyLocationSearchController {
   constructor(private readonly searchService: PropertyLocationSearchService) {}
 
-  @Post('location-search')
+  @Post('properties/location-search')
   @RequirePermissions('property.create')
   @ApiOperation({
     summary:
@@ -35,7 +35,7 @@ export class PropertyLocationSearchController {
     return this.searchService.search(dto, tenantId, user);
   }
 
-  @Post(':id/location-search')
+  @Post('properties/:id/location-search')
   @RequireAnyPermission('property.update.own', 'property.update.any')
   @ApiOperation({
     summary: 'Suggest coordinates for an editable property (no property write)',
@@ -47,5 +47,18 @@ export class PropertyLocationSearchController {
     @CurrentUser() user: AuthenticatedUser,
   ) {
     return this.searchService.search(dto, tenantId, user, id);
+  }
+
+  @Post('developments/location-search')
+  @RequireAnyPermission('development.create', 'development.update')
+  @ApiOperation({
+    summary: 'Suggest development coordinates without a database write',
+  })
+  development(
+    @Body() dto: PropertyLocationSearchDto,
+    @CurrentTenant() tenantId: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.searchService.search(dto, tenantId, user);
   }
 }

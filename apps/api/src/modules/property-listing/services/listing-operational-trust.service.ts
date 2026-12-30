@@ -1,14 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { evaluateListingPublishability } from '@repo/property-rules';
-import { PropertyListingStatus } from '../../../../generated/prisma/client';
 import { PropertyImageRepository } from '../../property-image/repositories/property-image.repository';
 import { PropertyPriceRepository } from '../../property-price/repositories/property-price.repository';
 import { PropertyRepository } from '../../property/repositories/property.repository';
 import { PropertyListingRepository } from '../repositories/property-listing.repository';
 
 /**
- * Keeps ACTIVE listings aligned with public visibility after post-activation mutations.
- * Strategy: auto-pause (see docs/implementation/v1-1-operational-trust-degradation.md).
+ * Withdraws explicit publication on degradation; commercial status is independent.
  */
 @Injectable()
 export class ListingOperationalTrustService {
@@ -23,16 +21,20 @@ export class ListingOperationalTrustService {
     propertyId: string,
     tenantId: string,
   ): Promise<string[]> {
-    const property = await this.propertyRepository.findById(propertyId, tenantId);
+    const property = await this.propertyRepository.findById(
+      propertyId,
+      tenantId,
+    );
 
     if (!property) {
       return [];
     }
 
-    const listings = await this.propertyListingRepository.findMany(tenantId, {
-      propertyId,
-      status: PropertyListingStatus.ACTIVE,
-    });
+    const listings = (
+      await this.propertyListingRepository.findMany(tenantId, {
+        propertyId,
+      })
+    ).filter((listing) => listing.publicationEnabled);
 
     if (listings.length === 0) {
       return [];
@@ -43,31 +45,33 @@ export class ListingOperationalTrustService {
       this.propertyImageRepository.hasCoverImage(propertyId, tenantId),
     ]);
 
-    const pausedListingIds: string[] = [];
+    const withdrawnListingIds: string[] = [];
 
     for (const listing of listings) {
-      const hasPrimaryPrice = await this.propertyPriceRepository.hasPrimaryPrice(
-        listing.id,
-        tenantId,
-      );
+      const hasPrimaryPrice =
+        await this.propertyPriceRepository.hasPrimaryPrice(
+          listing.id,
+          tenantId,
+        );
 
       const result = evaluateListingPublishability({
         propertyIsActive: property.isActive,
         imageCount,
         hasCoverImage,
-        listingStatus: PropertyListingStatus.ACTIVE,
+        listingStatus: listing.status,
         hasPrimaryPrice,
+        publicationEnabled: true,
       });
 
       if (!result.isPublishable) {
         await this.propertyListingRepository.update(listing.id, tenantId, {
-          status: PropertyListingStatus.PAUSED,
+          publicationEnabled: false,
         });
-        pausedListingIds.push(listing.id);
+        withdrawnListingIds.push(listing.id);
       }
     }
 
-    return pausedListingIds;
+    return withdrawnListingIds;
   }
 
   async syncActiveListingsForListing(
@@ -83,6 +87,9 @@ export class ListingOperationalTrustService {
       return [];
     }
 
-    return this.syncActiveListingsAfterDegradation(listing.propertyId, tenantId);
+    return this.syncActiveListingsAfterDegradation(
+      listing.propertyId,
+      tenantId,
+    );
   }
 }

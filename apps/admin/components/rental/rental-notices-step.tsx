@@ -232,7 +232,7 @@ export function RentalNoticesStep({
             </div>
           </CardHeader>
           <CardContent className="overflow-x-auto">
-            <table className="w-full min-w-[560px] text-sm">
+             <table className="admin-ui-table w-full min-w-[560px] text-sm">
               <thead>
                 <tr className="border-b border-border text-left text-muted">
                   <th className="py-2">Concepto</th>

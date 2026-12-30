@@ -186,7 +186,7 @@ export function CommunicationsInbound({
           }
         />
 
-        <AdminTable variant="integrated" className="min-w-[960px]">
+        <AdminTable variant="integrated" className="admin-ui-table min-w-[960px]">
           <AdminTableHead>
             <AdminTableRow>
               <AdminTableHeader>Contacto</AdminTableHeader>

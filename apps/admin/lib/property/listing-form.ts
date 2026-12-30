@@ -1,4 +1,5 @@
 import type { PropertyListingType } from "@repo/shared-types";
+import type { FieldErrors } from "@/lib/ui/field-validation";
 import { moneyToInputValue, parseMoneyInput } from "@repo/shared-types/format-money";
 import type {
   AdminPropertyListing,
@@ -15,6 +16,7 @@ export function emptyListingFormValues(): PropertyListingFormValues {
     expensesCurrency: "",
     isFeatured: false,
     status: "",
+    publicationEnabled: false,
   };
 }
 
@@ -30,6 +32,7 @@ export function listingToFormValues(
     expensesCurrency: listing.expensesCurrency ?? "",
     isFeatured: listing.isFeatured,
     status: listing.status,
+    publicationEnabled: listing.publicationEnabled,
   };
 }
 
@@ -40,21 +43,23 @@ function parseOptionalFloat(value: string): number | undefined {
 export function validateListingCreateValues(
   values: PropertyListingFormValues,
 ): string | null {
-  if (!values.listingType) return "Seleccioná un tipo de publicación.";
+  return Object.values(validateListingFields(values, true))[0] ?? null;
+}
+
+export function validateListingFields(values: PropertyListingFormValues, create: boolean): FieldErrors<keyof PropertyListingFormValues> {
+  const errors: FieldErrors<keyof PropertyListingFormValues> = {};
+  if (create && !values.listingType) errors.listingType = "Seleccioná un tipo de publicación.";
   if (values.expensesAmount.trim() && !values.expensesCurrency) {
-    return "Seleccioná la moneda de expensas.";
+    errors.expensesCurrency = "Seleccioná la moneda de expensas.";
   }
-  return null;
+  if (!create && !values.status) errors.status = "Seleccioná un estado.";
+  return errors;
 }
 
 export function validateListingEditValues(
   values: PropertyListingFormValues,
 ): string | null {
-  if (values.expensesAmount.trim() && !values.expensesCurrency) {
-    return "Seleccioná la moneda de expensas.";
-  }
-  if (!values.status) return "Seleccioná un estado.";
-  return null;
+  return Object.values(validateListingFields(values, false))[0] ?? null;
 }
 
 export function formValuesToCreatePayload(

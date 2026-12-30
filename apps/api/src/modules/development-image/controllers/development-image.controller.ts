@@ -27,6 +27,7 @@ import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { TenantGuard } from '../../auth/guards/tenant.guard';
 import { StorageUploadUrlResponseDto } from '../../storage/dto/storage-upload-url-response.dto';
 import { CreateDevelopmentImageDto } from '../dto/create-development-image.dto';
+import { DeleteDevelopmentImagesDto } from '../dto/delete-development-images.dto';
 import { CreateDevelopmentImageUploadUrlDto } from '../dto/create-development-image-upload-url.dto';
 import { ListDevelopmentImagesQueryDto } from '../dto/development-image-query.dto';
 import { DevelopmentImageResponseDto } from '../dto/development-image-response.dto';
@@ -44,7 +45,9 @@ export class DevelopmentImageController {
   ) {}
 
   @Post('upload-url')
-  @ApiOperation({ summary: 'Create a signed upload URL for a development image' })
+  @ApiOperation({
+    summary: 'Create a signed upload URL for a development image',
+  })
   @ApiBody({ type: CreateDevelopmentImageUploadUrlDto })
   @ApiCreatedResponse({
     description: 'Signed upload URL generated',
@@ -100,7 +103,9 @@ export class DevelopmentImageController {
   }
 
   @Get()
-  @ApiOperation({ summary: 'List development images by tenant and development' })
+  @ApiOperation({
+    summary: 'List development images by tenant and development',
+  })
   @ApiQuery({ name: 'developmentId', required: true, type: String })
   @ApiOkResponse({
     description: 'List of development images',
@@ -162,5 +167,14 @@ export class DevelopmentImageController {
   @ApiNotFoundResponse({ description: 'Development image not found' })
   remove(@Param('id') id: string, @CurrentTenant() tenantId: string) {
     return this.developmentImageService.remove(id, tenantId);
+  }
+
+  @Delete('batch/remove')
+  @ApiOperation({ summary: 'Delete selected development images atomically' })
+  removeBatch(
+    @CurrentTenant() tenantId: string,
+    @Body() dto: DeleteDevelopmentImagesDto,
+  ) {
+    return this.developmentImageService.removeBatch(dto, tenantId);
   }
 }

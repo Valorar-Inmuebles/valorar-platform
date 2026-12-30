@@ -613,7 +613,7 @@ export function CommunicationsHistory({
         onClearAll={activeFilters.length ? clearAllFilters : undefined}
       />
 
-      <AdminTable variant="integrated" className="min-w-[720px]">
+      <AdminTable variant="integrated" className="admin-ui-table min-w-[720px]">
         <AdminTableHead>
           <AdminTableRow>
             {renderedColumns.map((column) =>

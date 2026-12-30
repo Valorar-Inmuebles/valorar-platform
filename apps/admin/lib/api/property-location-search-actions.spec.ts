@@ -83,8 +83,8 @@ describe("location search Server Action", () => {
       provinceId: "",
       localityId: "",
       neighborhoodId: "neighborhood-1",
-      province: "",
-      city: "",
+      province: "Buenos Aires",
+      city: "Belgrano",
       neighborhood: "Barrio Norte",
       postalCode: "1427",
     });
@@ -96,6 +96,8 @@ describe("location search Server Action", () => {
           street: "Belgrano",
           country: "AR",
           neighborhoodId: "neighborhood-1",
+          province: "Buenos Aires",
+          city: "Belgrano",
           neighborhood: "Barrio Norte",
           postalCode: "1427",
         }),
@@ -130,7 +132,7 @@ describe("location search Server Action", () => {
     });
     expect(await searchPropertyLocationAction(address)).toEqual({
       ok: false,
-      error: "neighborhoodId must be longer than or equal to 1 characters",
+      error: "No se pudo buscar la ubicación. Revisá la dirección e intentá de nuevo.",
     });
     expect(api.fetch).toHaveBeenCalledTimes(1);
     expect(address.neighborhoodId).toBe("");

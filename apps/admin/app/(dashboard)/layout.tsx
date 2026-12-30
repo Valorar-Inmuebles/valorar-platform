@@ -18,7 +18,10 @@ export default async function DashboardLayout({
   const activeTenantId = await getActiveTenantId();
   const tenantOptions =
     session.user.role === "SUPER_ADMIN"
-      ? await listPlatformTenantOptions().catch(() => [])
+      ? await listPlatformTenantOptions().catch((error: unknown) => {
+          console.error("No se pudieron cargar las inmobiliarias del selector", error);
+          return [];
+        })
       : [];
 
   return (

@@ -6,11 +6,13 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "./lib/cn";
+import { Tooltip } from "./tooltip";
 
 export type ToastVariant = "success" | "error" | "info" | "warning";
 
@@ -54,17 +56,33 @@ export function useToast(): { toast: ToastApi } {
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
+  useEffect(() => {
+    setMounted(true);
+    const activeTimers = timers.current;
+    return () => {
+      for (const timer of activeTimers) clearTimeout(timer);
+      activeTimers.clear();
+    };
+  }, []);
+
+  const schedule = useCallback((callback: () => void, delay: number) => {
+    const timer = setTimeout(() => {
+      timers.current.delete(timer);
+      callback();
+    }, delay);
+    timers.current.add(timer);
+  }, []);
 
   const dismiss = useCallback((id: string) => {
     setToasts((prev) =>
       prev.map((t) => (t.id === id ? { ...t, leaving: true } : t)),
     );
-    setTimeout(
+    schedule(
       () => setToasts((prev) => prev.filter((t) => t.id !== id)),
       EXIT_MS,
     );
-  }, []);
+  }, [schedule]);
 
   const add = useCallback(
     (variant: ToastVariant, message: string, options?: ToastOptions) => {
@@ -74,9 +92,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         ...prev,
         { id, variant, message, title: options?.title, leaving: false },
       ]);
-      setTimeout(() => dismiss(id), duration);
+      schedule(() => dismiss(id), duration);
     },
-    [dismiss],
+    [dismiss, schedule],
   );
 
   const toast = useMemo<ToastApi>(
@@ -264,7 +282,7 @@ function ToastEntry({
           </p>
         </div>
 
-        <button
+        <Tooltip content="Cerrar notificación"><button
           type="button"
           onClick={onDismiss}
           aria-label="Cerrar notificación"
@@ -281,7 +299,7 @@ function ToastEntry({
           >
             <path d="M1.5 1.5 8.5 8.5M8.5 1.5 1.5 8.5" />
           </svg>
-        </button>
+        </button></Tooltip>
       </div>
     </div>
   );

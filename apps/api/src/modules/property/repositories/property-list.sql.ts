@@ -21,9 +21,9 @@ export const creatorJoinSql = Prisma.sql`LEFT JOIN "User" creator ON creator.id 
 export const geoJoinSql = Prisma.sql`LEFT JOIN "Locality" loc ON loc.id = p."localityId"
   LEFT JOIN "Neighborhood" n ON n.id = p."neighborhoodId"`;
 
-export const listingEligibleSql = Prisma.sql`(l.status IN ('RESERVED', 'CLOSED') OR
+export const listingEligibleSql = Prisma.sql`(l."publicationEnabled" AND (l.status IN ('RESERVED', 'CLOSED') OR
   (l.status = 'ACTIVE' AND EXISTS (SELECT 1 FROM "PropertyPrice" price
-    WHERE price."listingId" = l.id AND price."tenantId" = p."tenantId" AND price."isPrimary")))`;
+    WHERE price."listingId" = l.id AND price."tenantId" = p."tenantId" AND price."isPrimary"))))`;
 
 export const publishableSql = Prisma.sql`(p."isActive" AND
   EXISTS (SELECT 1 FROM "PropertyImage" image WHERE image."propertyId" = p.id
@@ -78,7 +78,7 @@ export function propertyListFiltersSql(
       'without-description': Prisma.sql`(${descriptionLength}) < ${PROPERTY_DESCRIPTION_MIN_LENGTH}`,
       'without-features': Prisma.sql`NOT EXISTS (SELECT 1 FROM "PropertyFeatureAssignment" feature WHERE feature."propertyId" = p.id AND feature."tenantId" = p."tenantId")`,
       'pending-publication': Prisma.sql`${hasListing} AND NOT u.published`,
-      'without-price': Prisma.sql`EXISTS (SELECT 1 FROM "PropertyListing" l WHERE l."propertyId" = p.id AND l."tenantId" = p."tenantId" AND l.status = 'ACTIVE' AND NOT ${listingEligibleSql})`,
+      'without-price': Prisma.sql`EXISTS (SELECT 1 FROM "PropertyListing" l WHERE l."propertyId" = p.id AND l."tenantId" = p."tenantId" AND l.status = 'ACTIVE' AND NOT EXISTS (SELECT 1 FROM "PropertyPrice" price WHERE price."listingId" = l.id AND price."tenantId" = p."tenantId" AND price."isPrimary"))`,
       'recently-archived': Prisma.sql`p."updatedAt" >= ${propertyRecentlyArchivedThreshold(now)}`,
     }[query.attention];
     clauses.push(

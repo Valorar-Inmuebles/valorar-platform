@@ -1,0 +1,18 @@
+# G2-COM-04 — simplificación de publicación de Propiedades
+
+**Alcance:** rama `feature/admin-v2-ux`, worktree `F:/cursor/valorar-platform-admin-v2`. Motivación: UAT humana detectó que publicar quedaba escondido en el menú de cada operación tras guardar y navegar a Comercialización.
+
+## Implementación técnica
+
+- Acción primaria de propiedad en encabezado de alta y detalle (Datos generales e Imágenes). Formulario registra su guardado seguro para que la acción general valide/persista primero; el mismo ID se conserva ante fallo parcial/resultado incierto y no se manda un PATCH web si falla el guardado. El alta sin fotos muestra enlaces a Imágenes; sin operaciones, al SidePanel de Comercialización.
+- Diálogo con `Modal`, `Button`, `Badge` y `AdminCheckbox` del Design System. Selección apta expresamente confirmada; preselección una sola vez de las operaciones originadas por el alta en la sesión actual (ID temporal en `sessionStorage`), conservada mientras faltan imágenes/portada y consumida en la primera revisión con portada, incluso si hay operaciones incompletas. Nunca se preseleccionan retiradas, operaciones existentes sin procedencia segura, estados no publicables o sin requisitos. En históricos hay dos operaciones visibles que carecían de `publishedAt`, por lo que únicamente `publishedAt=null` no demuestra ausencia de publicación anterior. Sin marcador disponible, selección manual segura. Muestra cada estado, precio principal, visibilidad y faltantes. Retirada individual o total mediante confirmación dentro del diálogo; no altera archivado ni situación comercial.
+- `@repo/property-rules` evalúa aptitud con decisión hipotética `true` sólo en memoria; se distingue de visibilidad efectiva (`publicationEnabled && requisitos`). Badges `Activa/Archivada` y `Borrador/Lista para publicar/Publicada/No publicada`; KPIs independientes aptas/visibles. Las operaciones cerradas/reservadas conservan excepción de precio.
+- **Contratos/API:** `GET /properties/:id/detail-context` (autorizado, tenant-scoped) para leer hechos frescos y `PATCH /property-listings/:id` para decisiones individuales. No hay operación atómica bulk actualmente. Se ejecuta una escritura por operación seleccionada y relectura tras cada paso: resultado real por fila, retención de selecciones fallidas y detención ante incertidumbre hasta que el operador pulse «Comprobar estado». La API mantiene validación de permisos, tenant y requisitos. Sin cambios Prisma, NestJS, migraciones, `apps/web` ni escrituras automáticas de prueba en Neon.
+
+## Validación
+
+Pruebas puras de estados, checklist/portada, selección, retirada, fallos parciales, reintentos e incertidumbre; pruebas DOM de guardado previo, botón principal, modal, selección, retiro específico y total, además de apertura directa del SidePanel. Suite de Propiedades **239/239**; typecheck Admin, ESLint focalizado (0 warnings), build Admin y `git diff --check` aprobados. ESLint Admin completo: 0 errores y **4 warnings preexistentes** en Emprendimientos, avatar y variable de entorno de revalidación. API `:3002/api/docs` y Admin `:3011/login` HTTP 200 tras reconstrucción de Admin; API no modificada. Ninguna prueba ejecutó escrituras contra Neon.
+
+## UAT humana
+
+La observación de origen proviene del operador. **Actualización G2-PROPERTY-CLOSE (2026-12-28):** el operador comunica la aprobación funcional del flujo de Propiedades, incluida su publicación. El navegador de la sesión de ingeniería no permitió documentar por separado una matriz visual autenticada de SUPER_ADMIN/TENANT_ADMIN/AGENT ni ambos viewports. Las pruebas automatizadas no acreditan esa cobertura. [Informe de cierre](g2-property-close-report.md).

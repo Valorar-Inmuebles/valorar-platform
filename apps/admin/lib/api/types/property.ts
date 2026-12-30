@@ -30,6 +30,7 @@ export type AdminProperty = {
   title: string;
   description: string | null;
   propertyType: PropertyType;
+  subtypeId?: string | null;
   condition: PropertyCondition | null;
   isActive: boolean;
   street: string | null;
@@ -45,6 +46,7 @@ export type AdminProperty = {
   provinceId: string | null;
   localityId: string | null;
   neighborhoodId: string | null;
+  subNeighborhoodId?: string | null;
   provinceName: string | null;
   localityName: string | null;
   neighborhoodName: string | null;
@@ -52,7 +54,10 @@ export type AdminProperty = {
   latitude: number | null;
   longitude: number | null;
   totalArea: number | null;
+  totalAreaUnit?: "M2" | "HA" | null;
+  totalAreaHa?: string | null;
   coveredArea: number | null;
+  semiCoveredArea?: number | null;
   uncoveredArea: number | null;
   lotFront: number | null;
   lotDepth: number | null;
@@ -61,6 +66,7 @@ export type AdminProperty = {
   bathrooms: number | null;
   halfBathrooms: number | null;
   parkingSpaces: number | null;
+  propertyPlantCount?: number | null;
   yearBuilt: number | null;
   orientation: Orientation | null;
   layout: PropertyLayout | null;
@@ -74,6 +80,7 @@ export type CreatePropertyPayload = {
   slug?: string;
   title: string;
   propertyType: PropertyType;
+  subtypeId?: string | null;
   city?: string;
   description?: string;
   internalCode?: string;
@@ -86,8 +93,10 @@ export type CreatePropertyPayload = {
   province?: string;
   countryId?: string;
   provinceId?: string;
+  departmentId?: string;
   localityId?: string;
   neighborhoodId?: string | null;
+  subNeighborhoodId?: string | null;
   country?: string;
   postalCode?: string;
   latitude?: number;
@@ -98,10 +107,14 @@ export type CreatePropertyPayload = {
   halfBathrooms?: number;
   parkingSpaces?: number;
   totalArea?: number;
+  totalAreaHa?: string;
+  totalAreaUnit?: "M2" | "HA";
   coveredArea?: number;
+  semiCoveredArea?: number;
   uncoveredArea?: number;
   lotFront?: number;
   lotDepth?: number;
+  propertyPlantCount?: number;
   yearBuilt?: number;
   orientation?: Orientation;
   layout?: PropertyLayout;
@@ -111,11 +124,7 @@ export type CreatePropertyPayload = {
 
 export type UpdatePropertyPayload = {
   [K in keyof CreatePropertyPayload]?: K extends
-    | "slug"
-    | "title"
-    | "propertyType"
-    | "city"
-    | "country"
+    "slug" | "title" | "propertyType" | "city" | "country"
     ? CreatePropertyPayload[K]
     : CreatePropertyPayload[K] | null;
 } & {
@@ -127,6 +136,7 @@ export type PropertyFormValues = {
   title: string;
   slug: string;
   propertyType: PropertyType | "";
+  subtypeId: string;
   city: string;
   description: string;
   internalCode: string;
@@ -139,8 +149,11 @@ export type PropertyFormValues = {
   province: string;
   countryId: string;
   provinceId: string;
+  departmentId: string;
+  departmentName: string;
   localityId: string;
   neighborhoodId: string;
+  subNeighborhoodId: string;
   provinceName: string;
   localityName: string;
   neighborhoodName: string;
@@ -153,10 +166,14 @@ export type PropertyFormValues = {
   halfBathrooms: string;
   parkingSpaces: string;
   totalArea: string;
+  totalAreaHa: string;
+  totalAreaUnit: "M2" | "HA" | "";
   coveredArea: string;
+  semiCoveredArea: string;
   uncoveredArea: string;
   lotFront: string;
   lotDepth: string;
+  propertyPlantCount: string;
   yearBuilt: string;
   orientation: Orientation | "";
   layout: PropertyLayout | "";

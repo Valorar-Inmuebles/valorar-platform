@@ -185,7 +185,7 @@ export async function resolveCatalogsForTransform(input: {
   let localityId: string | null = null;
   if (targetProvince && neighborhoodName) {
     const localities = await input.prisma.locality.findMany({
-      where: { provinceId: targetProvince.id },
+      where: { provinceId: targetProvince.id, legacyVisible: true },
     });
 
     if (explicit) {

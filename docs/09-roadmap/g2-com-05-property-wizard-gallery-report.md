@@ -1,0 +1,19 @@
+# G2-COM-05 — refinamiento final del wizard y galería de Propiedades
+
+**Rama/worktree:** `feature/admin-v2-ux`, `F:/cursor/valorar-platform-admin-v2`. UAT humana de origen: copiar en Slug demasiado pequeño, visibilidad redundante, navegación a Imágenes insuficientemente destacada y galería inicial inutilizable para reordenar sin reingresar.
+
+## Resultado técnico
+
+- Slug y Código interno reutilizan `@repo/ui/CopyInput`: botón real `type="button"`, icono 16 px, objetivo 32 px, tooltip/`aria-label` específicos, deshabilitado sin contenido y confirmación temporal de portapapeles. La generación del slug no se toca.
+- `PropertyCommercialCard` compartido presenta exactamente un badge de visibilidad: `No publicada`, `Visible en web` o `Publicación bloqueada · revisar requisitos` cuando la intención web está habilitada pero la visibilidad efectiva no cumple requisitos. Estado comercial y decisión web permanecen independientes.
+- El pie del formulario incorpora el avance primario a Imágenes con el mismo `save("images")` de la pestaña; validación de campo, guardado por ID existente y reconciliación de borradores/precios permanecen. Un detalle sin cambios salta el PATCH vacío; la propiedad nueva se crea una vez. Guardando/Navegando mantienen feedback y bloqueo de acciones conflictivas, incluido el botón general de publicación. Ante errores parciales se conserva estado/ID, se desbloquea para reintentar; no se publica automáticamente.
+- **Causa galería:** `PropertyImageManager` descartaba la imagen definitiva devuelta por el registro, dejaba `PhotoGallery` montada con `images=[]` y confiaba sólo en `router.refresh()` por cada foto. Respuestas RSC anteriores podían llegar después e impedir que aparecieran controles de orden sin reingresar. La acción Admin ahora entrega al cliente el objeto ya devuelto por la API existente; el manager lo incorpora en memoria, reconcilia snapshots del servidor rezagados y usa el resultado confirmado de la transacción para orden/portada. La cola mantiene 3 cargas concurrentes, registro serial, reintento por clave idempotente y límites MEDIA. Mientras queda una transferencia/registro se desactivan orden, portada y eliminación con aviso, pero no las vistas, preview ni nuevas cargas. La lectura y los controles respetan `canEdit` de la ficha tenant-scoped.
+- Sin cambio de contrato de API NestJS, Prisma, migración, almacenamiento, `apps/web`, ni escritura automática en Neon/R2. Se conservan cambios locales anteriores.
+
+## Validación técnica
+
+Suite Propiedades **248/248** (37 archivos); UI Kit **51/51** (9 archivos). Incluye copia con clic/Enter sin submit, estados de visibilidad, footer y pestaña equivalentes, validación/foco, loading, guardado único, ausencia de PATCH vacío y publicación automática, fallo y reintento, primera carga con IDs definitivos, bloqueo temporal de reorder, reordenamiento/portada sin salir, snapshot RSC rezagado, reingreso con orden/portada persistidos y permisos de lectura. Typecheck y build Admin, ESLint focalizado Admin/UI sin warnings, `git diff --check` aprobados. ESLint Admin completo: **0 errores, 4 warnings preexistentes** (Emprendimientos, avatar y variable de entorno). Tras reconstruir Admin, `:3011/login` y API sin modificar `:3002/api/docs` HTTP 200. Pruebas de transferencia y persistencia simuladas: **sin escrituras automáticas en Neon ni R2**.
+
+## UAT humana
+
+**Aprobada funcionalmente por comunicación del operador en G2-PROPERTY-CLOSE (2026-12-28):** el operador confirma que el flujo de Propiedades funciona correctamente. Esta comunicación cierra la UAT funcional del wizard y galería. No consta en esta sesión una matriz visual autenticada por SUPER_ADMIN/TENANT_ADMIN/AGENT y viewport, ni capturas/evidencia de carga real en R2 ejecutada por la IA; las pruebas técnicas anteriores fueron simuladas. [Informe de cierre](g2-property-close-report.md).

@@ -82,6 +82,10 @@ export function Footer() {
         ) : null}
 
         <FooterCopyright companyName={site.companyName} />
+        <p className="mt-2 text-center text-xs text-text-secondary">
+          Denominaciones de zonas CABA: <a href="https://buenosaires.gob.ar/inicio/terminos-y-condiciones" target="_blank" rel="noreferrer" className="underline">Gobierno de la Ciudad de Buenos Aires</a>
+          {" · "}<a href="https://creativecommons.org/licenses/by/2.5/ar/" target="_blank" rel="noreferrer" className="underline">CC BY 2.5 Argentina</a>
+        </p>
       </SiteContainer>
     </footer>
   );

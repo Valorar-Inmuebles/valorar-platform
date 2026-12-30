@@ -397,7 +397,7 @@ export function RentalContractList({
         </section>
       ) : null}
 
-      <AdminTable className="min-w-[1100px]">
+      <AdminTable className="admin-ui-table min-w-[1100px]">
         <AdminTableHead>
           <tr>
             <AdminTableHeader

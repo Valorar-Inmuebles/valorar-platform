@@ -5,6 +5,7 @@ import type { AdminPropertyPrice } from "@/lib/api/types/property-price";
 import { getListingTypeLabel } from "@/lib/format/listing-labels";
 import { summarizeListingPrices } from "@/lib/property/commercialization";
 import type { PropertyPublishabilitySummary } from "@/lib/property/publishability";
+import { propertyPublicationLabel, publicationRows } from "@/lib/property/property-publication";
 
 const LISTING_TYPE_PRIORITY: PropertyListingType[] = [
   "SALE",
@@ -30,7 +31,10 @@ export type PropertyExecutiveSnapshot = {
   provinceLabel: string;
   localityLabel: string;
   lifecycleLabel: "Activa" | "Archivada";
-  commercialLabel: "Publicada" | "Borrador";
+  commercialLabel: "Publicada" | "Lista para publicar" | "Borrador" | "No publicada";
+  eligibleOperationsCount: number;
+  visibleOperationsCount: number;
+  totalOperationsCount: number;
   activeOperationsCount: number;
   activeOperationLabels: string[];
   primaryPrice: PropertyPrimaryPriceSummary | null;
@@ -138,15 +142,23 @@ export function buildPropertyExecutiveSnapshot(input: {
   const activeListings = input.listings.filter(
     (listing) => listing.status === "ACTIVE",
   );
+  const facts = {
+    propertyIsActive: input.property.isActive,
+    imageCount: input.imageCount,
+    hasCoverImage: input.hasCoverImage,
+    operations: input.listings.map(listing => ({ listing, prices: input.pricesByListingId[listing.id] ?? [] })),
+  };
+  const rows = publicationRows(facts);
 
   return {
     shortAddress: formatPropertyShortAddress(input.property),
     provinceLabel: resolveProvinceLabel(input.property),
     localityLabel: resolveLocalityLabel(input.property),
     lifecycleLabel: input.property.isActive ? "Activa" : "Archivada",
-    commercialLabel: input.publishability.isAnyPublishable
-      ? "Publicada"
-      : "Borrador",
+    commercialLabel: propertyPublicationLabel(facts),
+    eligibleOperationsCount: rows.filter(row => row.eligible).length,
+    visibleOperationsCount: rows.filter(row => row.visible).length,
+    totalOperationsCount: rows.length,
     activeOperationsCount: activeListings.length,
     activeOperationLabels: activeListings.map((listing) =>
       getListingTypeLabel(listing.listingType),

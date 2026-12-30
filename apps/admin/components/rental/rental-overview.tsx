@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { SystemIcon, type SystemIconName } from "@repo/icons";
+import { SystemIcon } from "@repo/icons";
+import { DashboardMetricCard } from "@/components/dashboard/dashboard-metric-card";
 import { formatPrice } from "@repo/shared-types/format-money";
 import {
   AdminTable,
@@ -43,45 +44,6 @@ const occurrenceVariants: Record<
   CANCELLED: "neutral",
 };
 
-function MetricCard({
-  label,
-  value,
-  detail,
-  icon,
-  tone,
-}: {
-  label: string;
-  value: number;
-  detail: string;
-  icon: SystemIconName;
-  tone: "green" | "orange" | "blue" | "red";
-}) {
-  const colors = {
-    green: "bg-emerald-50 text-emerald-700",
-    orange: "bg-orange-50 text-orange-700",
-    blue: "bg-blue-50 text-blue-700",
-    red: "bg-red-50 text-red-700",
-  };
-  return (
-    <Card className="min-h-36">
-      <CardContent className="flex h-full gap-4 py-5">
-        <div
-          className={`flex size-12 shrink-0 items-center justify-center rounded-xl ${colors[tone]}`}
-        >
-          <SystemIcon name={icon} className="size-6" />
-        </div>
-        <div className="min-w-0">
-          <p className="text-3xl font-semibold tracking-tight text-foreground">
-            {value}
-          </p>
-          <p className="mt-0.5 font-medium text-foreground">{label}</p>
-          <p className="mt-4 text-xs leading-5 text-muted">{detail}</p>
-        </div>
-      </CardContent>
-    </Card>
-  );
-}
-
 function daysUntil(value: string | null) {
   if (!value) return null;
   const now = new Date();
@@ -108,38 +70,38 @@ export function RentalOverview({
   periodLabel,
 }: Props) {
   return (
-    <div className="space-y-4">
+    <div className="admin-v2-rental space-y-5">
       <section
         aria-label="Indicadores operativos"
         className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
       >
-        <MetricCard
+        <DashboardMetricCard
           label="Contratos activos"
           value={dashboard.contracts.ACTIVE}
-          detail={`${dashboard.attention.endingSoon} finalizan en los próximos 60 días`}
-          icon="document"
-          tone="green"
+          hint={`${dashboard.attention.endingSoon} finalizan en los próximos 60 días`}
+          icon={<SystemIcon name="document" className="size-4" />}
+          tone="success"
         />
-        <MetricCard
+        <DashboardMetricCard
           label="Alquileres pendientes"
           value={rentPending}
-          detail={`Correspondientes a ${periodLabel}`}
-          icon="price"
-          tone="orange"
+          hint={`Correspondientes a ${periodLabel}`}
+          icon={<SystemIcon name="price" className="size-4" />}
+          tone="warning"
         />
-        <MetricCard
+        <DashboardMetricCard
           label="Otras obligaciones pendientes"
           value={otherPending}
-          detail={`Expensas, servicios y otros · ${periodLabel}`}
-          icon="list"
-          tone="blue"
+          hint={`Expensas, servicios y otros · ${periodLabel}`}
+          icon={<SystemIcon name="list" className="size-4" />}
+          tone="info"
         />
-        <MetricCard
+        <DashboardMetricCard
           label="Requieren atención"
           value={dashboard.attention.overdueOccurrences}
-          detail="Vencimientos pendientes fuera de término"
-          icon="alert"
-          tone="red"
+          hint="Vencimientos pendientes fuera de término"
+          icon={<SystemIcon name="alert" className="size-4" />}
+          tone="danger"
         />
       </section>
 
@@ -160,7 +122,7 @@ export function RentalOverview({
             </Link>
           </CardHeader>
           <CardContent flush>
-            <AdminTable variant="integrated" className="min-w-[720px]">
+            <AdminTable variant="integrated" className="admin-ui-table min-w-[720px]">
               <AdminTableHead>
                 <tr>
                   <AdminTableHeader>Inquilino</AdminTableHeader>

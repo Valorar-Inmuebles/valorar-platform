@@ -8,6 +8,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@repo/ui/toast";
 import { PropertyCommercializationView } from "@/components/property/property-commercialization-view";
+import { PropertyListingRequirements } from "@/components/property/property-publishability-panel";
 import {
   PropertyListingCommercialPanel,
   type PropertyListingCommercialPanelProps,
@@ -35,6 +36,13 @@ const state = vi.hoisted(() => ({
   tasks: [] as Promise<void>[],
   submit: null as null | ((event: FormEvent<HTMLFormElement>) => void),
   panel: null as PropertyListingCommercialPanelProps | null,
+  menus: [] as Array<{ ariaLabel: string; items: Array<{ label: string; disabled?: boolean; onSelect: () => void }> }>,
+}));
+vi.mock("@repo/ui/dropdown-menu", () => ({
+  DropdownMenu: ({ trigger, ariaLabel, items }: { trigger: ReactNode; ariaLabel: string; items: Array<{ label: string; disabled?: boolean; onSelect: () => void }> }) => {
+    state.menus.push({ ariaLabel, items });
+    return trigger;
+  },
 }));
 vi.mock("react", async (original) => ({
   ...(await original<typeof import("react")>()),
@@ -68,11 +76,10 @@ vi.mock("@repo/ui/side-panel", () => {
     SidePanel: ({ open, children }: { open: boolean; children: ReactNode }) =>
       open ? createElement(Wrapper, null, children) : null,
     SidePanelContent: ({ children }: { children: ReactNode }) => {
-      if (
-        isValidElement<{ onSubmit?: typeof state.submit }>(children) &&
-        children.type === "form"
-      )
-        state.submit = children.props.onSubmit ?? null;
+      const form = (Array.isArray(children) ? children : [children]).find(
+        child => isValidElement<{ formId?: string }>(child) && child.props.formId === "listing-commercial-form",
+      );
+      if (isValidElement<{ onSubmit?: typeof state.submit }>(form)) state.submit = form.props.onSubmit ?? null;
       return createElement(Wrapper, null, children);
     },
     SidePanelHeader: Wrapper,
@@ -101,12 +108,13 @@ vi.mock(
 );
 
 const facts = { propertyIsActive: true, imageCount: 1, hasCoverImage: true };
-const sale = { ...detailListings[0]!, status: "DRAFT" as const };
+const sale = { ...detailListings[0]!, status: "DRAFT" as const, publicationEnabled: false };
 const rent = {
   ...detailListings[0]!,
   id: "rent",
   listingType: "RENT" as const,
   status: "PAUSED" as const,
+  publicationEnabled: true,
 };
 const prices = [{ ...detailPrices[0]!, listingId: sale.id, isPrimary: true }];
 const props = (): PropertyListingCommercialPanelProps => ({
@@ -117,7 +125,6 @@ const props = (): PropertyListingCommercialPanelProps => ({
   listing: sale,
   prices,
   activationFacts: facts,
-  initialStatus: "ACTIVE",
   onListingSaved: vi.fn(),
   onPricesSaved: vi.fn(),
   onPricesUpdated: vi.fn(),
@@ -147,6 +154,7 @@ function publishability(
     evaluateListingPublishability({
       ...facts,
       listingStatus: listing.status,
+      publicationEnabled: listing.publicationEnabled,
       hasPrimaryPrice: true,
     }),
   );
@@ -167,14 +175,15 @@ afterEach(() => {
 
 describe("Publication workflow", () => {
   it.each(["DRAFT", "PAUSED", "RESERVED", "CLOSED"] as const)(
-    "checks destination ACTIVE for %s and submits only its listing",
+    "saves commercial status %s without enabling publication",
     async (status) => {
       const listing = { ...sale, status };
       const { input, html } = renderPanel({ listing });
-      expect(html).toContain("cumple los requisitos para publicar");
+      expect(html).toContain("Estado comercial");
+      expect(html).toContain("Publicación web");
       state.update.mockResolvedValue({
         ok: true,
-        listing: { ...listing, status: "ACTIVE" },
+        listing,
         publishability: publishability(),
       });
       state.submit!({
@@ -185,7 +194,7 @@ describe("Publication workflow", () => {
       expect(state.update).toHaveBeenCalledWith(
         detailProperty.id,
         listing.id,
-        expect.objectContaining({ status: "ACTIVE" }),
+        expect.not.objectContaining({ publicationEnabled: true }),
         detailProperty.slug,
       );
       expect(input.onListingSaved).toHaveBeenCalledTimes(1);
@@ -198,7 +207,7 @@ describe("Publication workflow", () => {
     [{ ...facts, hasCoverImage: false }, prices, "cover-image"],
     [facts, [], "primary-price"],
   ] as const)(
-    "explains missing prerequisites and prevents submission",
+    "does not block commercial editing when publishing requirements are missing",
     async (activationFacts, operationPrices, missing) => {
       expect(
         listingActivationChecklist(activationFacts, [...operationPrices])
@@ -208,16 +217,15 @@ describe("Publication workflow", () => {
         activationFacts,
         prices: [...operationPrices],
       });
-      expect(html).toContain("No se puede activar la publicación");
-      expect(html).toContain("href=");
-      expect(
-        html.match(/<button[^>]*form="listing-commercial-form"[^>]*>/)?.[0],
-      ).toContain('disabled=""');
+      expect(html).toContain("Publicación web");
+      expect(html).toContain("Estado comercial");
+      state.update.mockResolvedValue({ ok: true, listing: sale, publishability: publishability() });
       state.submit!({
         preventDefault: vi.fn(),
       } as unknown as FormEvent<HTMLFormElement>);
       await Promise.all(state.tasks);
-      expect(state.update).not.toHaveBeenCalled();
+      expect(state.update).toHaveBeenCalledWith(detailProperty.id, sale.id,
+        expect.not.objectContaining({ publicationEnabled: true }), detailProperty.slug);
     },
   );
 
@@ -248,16 +256,15 @@ describe("Publication workflow", () => {
     expect(input.onListingSaved).not.toHaveBeenCalled();
   });
 
-  it("pauses without applying activation requirements", async () => {
+  it("saves an available operation without applying publication requirements", async () => {
     renderPanel({
       listing: { ...sale, status: "ACTIVE" },
-      initialStatus: "PAUSED",
       prices: [],
       activationFacts: { ...facts, propertyIsActive: false },
     });
     state.update.mockResolvedValue({
       ok: true,
-      listing: { ...sale, status: "PAUSED" },
+      listing: { ...sale, status: "ACTIVE" },
       publishability: publishability({ ...sale, status: "PAUSED" }),
     });
     state.submit!({
@@ -267,12 +274,12 @@ describe("Publication workflow", () => {
     expect(state.update).toHaveBeenCalledWith(
       detailProperty.id,
       sale.id,
-      expect.objectContaining({ status: "PAUSED" }),
+      expect.not.objectContaining({ publicationEnabled: true }),
       detailProperty.slug,
     );
   });
 
-  function renderView(canEdit = true) {
+  function renderView(canEdit = true, operations: typeof detailListings = [sale, rent, { ...sale, id: "active", status: "ACTIVE" as const }]) {
     return renderToStaticMarkup(
       createElement(
         ToastProvider,
@@ -282,30 +289,55 @@ describe("Publication workflow", () => {
           propertySlug: detailProperty.slug,
           canEdit,
           activationFacts: facts,
-          listings: [sale, rent, { ...sale, id: "active", status: "ACTIVE" }],
+          listings: operations,
           pricesByListingId: { [sale.id]: prices },
           publishabilityByListingId: {},
         }),
       ),
     );
   }
-  it("exposes all three per-operation actions and hides them without edit capability", () => {
-    const html = renderView();
-    for (const label of [
-      "Publicar",
-      "Reactivar publicación",
-      "Pausar publicación",
-      "Editar",
-      "Cerrar",
-    ])
+  it("shows an empty state with a sidepanel action when a property has no listings", () => {
+    const html = renderView(true, []);
+    expect(html).toContain("Sin comercializaciones");
+    expect(html).not.toContain("Seleccionar operación");
+    expect(html).toContain("Agregar comercialización");
+    expect(renderView(false, [])).not.toContain("Agregar comercialización");
+  });
+  it("shows requirements within the commercial card when a listing is incomplete", () => {
+    const html = renderToStaticMarkup(createElement(PropertyListingRequirements, {
+      propertyId: detailProperty.id,
+      listing: { ...publishability(sale), missing: ["cover-image"], items: [{ key: "cover-image", label: "Imagen de portada", passed: false, message: "Falta portada", href: `/propiedades/${detailProperty.id}/imagenes` }] },
+    }));
+    expect(html).toContain("Ver requisitos");
+    expect(html).toContain("Imagen de portada");
+  });
+  it("uses the shared commercial fields and disabled controls for immutable type and currency in edit", () => {
+    const { html } = renderPanel();
+    for (const label of ["Tipo de operación", "Estado", "Expensas", "Moneda de expensas", "Publicación destacada", "Precios", "Etiqueta del precio"]) {
       expect(html).toContain(label);
+    }
+    expect(html).toMatch(/disabled=""[^>]*aria-haspopup="listbox"[^>]*[\s\S]*?<span class="truncate text-zinc-900">Venta<\/span>/);
+    expect(html).toContain('name="persisted-primary-price"');
+    expect(html).toContain('value="100.000"');
+  });
+  it("shows direct edit, no unsupported delete, and only extra allowed actions in the menu", () => {
+    state.menus = [];
+    const html = renderView();
+    expect(html).toContain("Editar comercialización de Venta");
+    expect(html).not.toContain("Quitar borrador de Venta");
+    expect(state.menus[0]?.items.map(item => item.label)).toEqual(["Publicar", "Cerrar operación"]);
+    expect(state.menus.some(menu => menu.items[0]?.label === "Retirar publicación")).toBe(true);
+    expect(state.menus.some(menu => menu.items[0]?.label === "Publicar" && menu.items[0]?.disabled)).toBe(true);
+    expect(state.menus.some(menu => menu.items[0]?.label === "Publicar" && !menu.items[0]?.disabled)).toBe(true);
+    expect(state.menus.every(menu => menu.items.every(item => !/Editar|Eliminar|Quitar/.test(item.label)))).toBe(true);
+    state.menus = [];
     const readOnly = renderView(false);
-    for (const label of [
-      "Publicar",
-      "Reactivar publicación",
-      "Pausar publicación",
-    ])
-      expect(readOnly).not.toContain(label);
+    expect(readOnly).not.toContain("Editar comercialización de Venta");
+    expect(readOnly).not.toContain("Más opciones de Venta");
+    expect(state.menus).toHaveLength(0);
+    state.menus = [];
+    renderView(true, [{ ...sale, status: "CLOSED", publicationEnabled: true }]);
+    expect(state.menus[0]?.items.map(item => item.label)).toEqual(["Retirar publicación"]);
   });
 
   it("refreshes the shared RSC header exactly once after saving, without a second router navigation", () => {
@@ -324,7 +356,7 @@ describe("Publication workflow", () => {
   });
 
   it("keeps row, summary, header and public link coherent without changing RENT", () => {
-    const activeSale = { ...sale, status: "ACTIVE" as const };
+    const activeSale = { ...sale, status: "ACTIVE" as const, publicationEnabled: true };
     const visibility = publishability(activeSale);
     const next = applyListingMutation([sale, rent], {}, activeSale, visibility);
     expect(next.listings[1]).toBe(rent);

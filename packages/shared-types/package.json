@@ -5,7 +5,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./format-money": "./src/format-money.ts",
-    "./public-property": "./src/public-property.ts"
+    "./public-property": "./src/public-property.ts",
+    "./internal-code": "./src/internal-code.ts"
   },
   "scripts": {
     "lint": "eslint . --max-warnings 0",

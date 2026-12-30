@@ -333,6 +333,7 @@ export function PropertyListView({
           <div className="min-w-48">
             <Link
               href={`/propiedades/${item.id}`}
+              prefetch={false}
               className="font-semibold text-foreground hover:text-primary"
             >
               {item.title}
@@ -396,7 +397,7 @@ export function PropertyListView({
           <span className="text-muted">—</span>
         );
       case "status":
-        return <PropertyStatusBadge status={item.statusVariant} />;
+        return <PropertyStatusBadge status={item.statusVariant} label={item.statusVariant === "commercial-draft" ? "Borrador" : undefined} />;
       case "creator":
         return (
           <div
@@ -443,6 +444,7 @@ export function PropertyListView({
   return (
     <div className="space-y-4" aria-busy={pending || undefined}>
       <FilterBar
+        className="admin-ui-toolbar"
         search={
           <Input
             type="search"
@@ -626,7 +628,7 @@ export function PropertyListView({
         </section>
       ) : null}
 
-      <AdminTable className="min-w-[1040px]">
+      <AdminTable className="admin-ui-table min-w-[1040px]">
         <AdminTableHead>
           <AdminTableRow>
             {displayedColumns.map((column) => (
@@ -684,7 +686,7 @@ export function PropertyListView({
         </AdminTableBody>
       </AdminTable>
 
-      <div className="flex flex-col gap-3 rounded-xl border border-border bg-surface px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="admin-ui-pagination flex flex-col gap-3 border border-border px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm text-muted" aria-live="polite">
           Mostrando {result.total ? (result.page - 1) * result.pageSize + 1 : 0}
           –{Math.min(result.page * result.pageSize, result.total)} de{" "}

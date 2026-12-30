@@ -1,4 +1,9 @@
-import { Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { Prisma } from '../../../../generated/prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 
@@ -85,24 +90,101 @@ export class PropertyFeatureAssignmentRepository {
     propertyId: string,
     tenantId: string,
     items: ReplacePropertyFeatureAssignmentItem[],
+    append = false,
   ): Promise<PropertyFeatureAssignmentWithFeature[]> {
     return this.prisma.$transaction(async (tx) => {
-      await tx.propertyFeatureAssignment.deleteMany({
+      // Serialize all assignment writes for this tenant/property, including
+      // concurrent attempts to pick two options from the same SINGLE set.
+      const locked = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM "Property" WHERE id = ${propertyId} AND "tenantId" = ${tenantId} FOR UPDATE`;
+      if (!locked.length)
+        throw new NotFoundException('Propiedad no encontrada');
+      const previous = await tx.propertyFeatureAssignment.findMany({
         where: { propertyId, tenantId },
       });
-
-      if (items.length === 0) {
-        return [];
-      }
-
-      await tx.propertyFeatureAssignment.createMany({
-        data: items.map((item) => ({
-          tenantId,
-          propertyId,
-          featureId: item.featureId,
-          value: item.value ?? null,
-        })),
+      if (
+        append &&
+        previous.some((row) => row.featureId === items[0]?.featureId)
+      )
+        throw new ConflictException('La característica ya está asignada');
+      const desired = append
+        ? [
+            ...previous.map((row) => ({
+              featureId: row.featureId,
+              value: row.value,
+            })),
+            ...items,
+          ]
+        : items;
+      const previousIds = new Set(previous.map((row) => row.featureId));
+      const ids = desired.map((item) => item.featureId);
+      if (new Set(ids).size !== ids.length)
+        throw new BadRequestException('Características duplicadas');
+      const property = await tx.property.findFirst({
+        where: { id: propertyId, tenantId },
+        select: { propertyType: true },
       });
+      const features = await tx.propertyFeature.findMany({
+        where: { id: { in: ids } },
+        include: { group: true, optionSet: true, applicability: true },
+      });
+      if (features.length !== ids.length)
+        throw new BadRequestException('Característica inexistente');
+      for (const feature of features) {
+        if (previousIds.has(feature.id)) continue; // Retain historical selections unchanged.
+        if (
+          !feature.isActive ||
+          (feature.group && !feature.group.isActive) ||
+          (feature.optionSet && !feature.optionSet.isActive)
+        )
+          throw new BadRequestException(
+            'La característica no está disponible para nuevas selecciones',
+          );
+        if (
+          feature.ruleState === 'ENFORCED' &&
+          !feature.applicability.some(
+            (row) =>
+              row.isActive &&
+              row.context === 'PROPERTY' &&
+              row.propertyType === property?.propertyType,
+          )
+        )
+          throw new BadRequestException(
+            'La característica no es aplicable a este tipo de inmueble',
+          );
+        if (
+          feature.optionSet?.selectionMode === 'SINGLE' &&
+          features.some(
+            (other) =>
+              other.id !== feature.id &&
+              other.optionSetId === feature.optionSetId,
+          )
+        )
+          throw new BadRequestException(
+            'Seleccioná una sola característica de este conjunto',
+          );
+      }
+      await tx.propertyFeatureAssignment.deleteMany({
+        where: { propertyId, tenantId, featureId: { notIn: ids } },
+      });
+      const added = desired.filter((item) => !previousIds.has(item.featureId));
+      if (added.length)
+        await tx.propertyFeatureAssignment.createMany({
+          data: added.map((item) => ({
+            tenantId,
+            propertyId,
+            featureId: item.featureId,
+            value: item.value ?? null,
+          })),
+        });
+      for (const item of desired) {
+        const old = previous.find((row) => row.featureId === item.featureId);
+        if (old && item.value !== undefined && item.value !== old.value)
+          await tx.propertyFeatureAssignment.update({
+            where: { id: old.id },
+            data: { value: item.value },
+          });
+      }
 
       return tx.propertyFeatureAssignment.findMany({
         where: { propertyId, tenantId },

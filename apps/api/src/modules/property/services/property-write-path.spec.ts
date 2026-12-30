@@ -6,7 +6,14 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 jest.mock('../../../../generated/prisma/client', () => ({
-  Prisma: {},
+  Prisma: {
+    PrismaClientKnownRequestError: class extends Error {},
+    Decimal: jest.requireActual<typeof import('@prisma/client/runtime/client')>(
+      '@prisma/client/runtime/client',
+    ).Decimal,
+  },
+  PropertyAreaUnit: { M2: 'M2', HA: 'HA' },
+  PropertyType: { FIELD: 'FIELD' },
   UserRole: { SUPER_ADMIN: 'SUPER_ADMIN' },
 }));
 jest.mock('../../../prisma/prisma.service', () => ({
@@ -19,7 +26,6 @@ import { PropertyAccessService } from './property-access.service';
 import { GeoRepository } from '../../geo/repositories/geo.repository';
 import { PropertyFeatureAssignmentService } from '../../property-feature-assignment/services/property-feature-assignment.service';
 import { PropertyFeatureAssignmentRepository } from '../../property-feature-assignment/repositories/property-feature-assignment.repository';
-import { PropertyFeatureRepository } from '../../property-feature/repositories/property-feature.repository';
 import { PropertyResponseDto } from '../dto/property-response.dto';
 
 const user = {
@@ -42,6 +48,7 @@ function setup(initial: Record<string, any> = {}) {
     internalCode: 'REF-1',
     propertyType: 'HOUSE',
     isActive: true,
+    contractHistoryTrackedSince: new Date('2026-01-01'),
     countryId: 'country-1',
     provinceId: 'province-1',
     localityId: 'locality-1',
@@ -80,6 +87,7 @@ function setup(initial: Record<string, any> = {}) {
     return entity;
   };
   const prisma: any = {
+    $queryRaw: jest.fn().mockResolvedValue([{ ready: false }]),
     propertyIdentityReservation: {
       findMany: op('propertyIdentityReservation.findMany', () => []),
     },
@@ -136,8 +144,26 @@ function setup(initial: Record<string, any> = {}) {
       findUnique: op('locality.findUnique', ({ where }) => ({
         id: where.id,
         provinceId: where.id === 'locality-1' ? 'province-1' : 'province-2',
+        departmentId:
+          where.id === 'locality-1' ? 'department-1' : 'department-2',
+        catalogStatus: 'V2_SELECTABLE',
         name: where.id === 'locality-1' ? 'City' : 'City 2',
         postalCode: '2000',
+      })),
+    },
+    propertyContractHistoryEvidence: {
+      create: op('propertyContractHistoryEvidence.create', () => ({})),
+    },
+    propertyStorageCoverage: {
+      findUnique: op('propertyStorageCoverage.findUnique', () => ({
+        tenantId: 'tenant-1',
+      })),
+    },
+    department: {
+      findUnique: op('department.findUnique', ({ where }) => ({
+        id: where.id,
+        provinceId: where.id === 'department-1' ? 'province-1' : 'province-2',
+        isActive: true,
       })),
     },
     neighborhood: {
@@ -158,6 +184,24 @@ function setup(initial: Record<string, any> = {}) {
         id: where.id,
         isActive: true,
       })),
+      findMany: op('propertyFeature.findMany', ({ where }) =>
+        (where.id.in as string[]).map((id: string) => ({
+          id,
+          isActive: true,
+          ruleState: 'LEGACY',
+          group: null,
+          optionSet: null,
+          applicability: [],
+        })),
+      ),
+    },
+    propertySubtype: {
+      findFirst: op('propertySubtype.findFirst', ({ where }) =>
+        where.id === 'active-subtype' &&
+        where.types.some.propertyType === 'HOUSE'
+          ? { id: where.id }
+          : null,
+      ),
     },
     propertyFeatureAssignment: {
       deleteMany: op('assignment.deleteMany', () => ({ count: 2 })),
@@ -185,7 +229,7 @@ function setup(initial: Record<string, any> = {}) {
   const attributes = new PropertyFeatureAssignmentService(
     new PropertyFeatureAssignmentRepository(prisma),
     repository,
-    new PropertyFeatureRepository(prisma),
+    new PropertyAccessService(prisma),
   );
   return {
     service,
@@ -218,7 +262,12 @@ const replay = reportPath
         if (write.method === 'PATCH')
           await h.service.update('property-1', 'tenant-1', write.body, user);
         else
-          await h.attributes.replaceAll('property-1', 'tenant-1', write.body);
+          await h.attributes.replaceAll(
+            'property-1',
+            'tenant-1',
+            write.body,
+            user,
+          );
       }
       let active = 0;
       let phases = 0;
@@ -244,6 +293,79 @@ const replay = reportPath
 );
 
 describe('Property differential write regressions', () => {
+  it('preserves an unclassified historical total on a type change and writes only explicitly captured FIELD hectares', async () => {
+    const h = setup({
+      propertyType: 'FIELD',
+      totalArea: 10000,
+      totalAreaUnit: null,
+    });
+    await h.service.update(
+      'property-1',
+      'tenant-1',
+      { propertyType: 'HOUSE' },
+      user,
+    );
+    expect(h.prisma.property.update).toHaveBeenLastCalledWith(
+      expect.objectContaining({ data: { propertyType: 'HOUSE' } }),
+    );
+    expect(h.entity().totalAreaUnit).toBeNull();
+    await h.service.update(
+      'property-1',
+      'tenant-1',
+      { propertyType: 'FIELD' },
+      user,
+    );
+    await h.service.update(
+      'property-1',
+      'tenant-1',
+      {
+        totalAreaHa: '2.000001',
+        semiCoveredArea: 0,
+        propertyPlantCount: 2,
+      },
+      user,
+    );
+    expect(h.prisma.property.update).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          totalArea: expect.objectContaining({}),
+          totalAreaUnit: 'HA',
+          semiCoveredArea: 0,
+          propertyPlantCount: 2,
+        }),
+      }),
+    );
+    expect(String(h.entity().totalArea)).toBe('20000.01');
+    expect(h.entity().totalAreaUnit).toBe('HA');
+  });
+  it('accepts an active subtype of the selected type, rejects incompatible selection, and preserves the historical subtype on type change', async () => {
+    const h = setup({ subtypeId: 'historical-subtype' });
+    await expect(
+      h.service.update(
+        'property-1',
+        'tenant-1',
+        { subtypeId: 'inactive-subtype' },
+        user,
+      ),
+    ).rejects.toThrow('no está disponible');
+    expect(h.prisma.property.update).not.toHaveBeenCalled();
+    await h.service.update(
+      'property-1',
+      'tenant-1',
+      { subtypeId: 'active-subtype' },
+      user,
+    );
+    expect(h.prisma.property.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { subtypeId: 'active-subtype' } }),
+    );
+    await h.service.update(
+      'property-1',
+      'tenant-1',
+      { propertyType: 'APARTMENT' },
+      user,
+    );
+    expect(h.entity().subtypeId).toBe('active-subtype');
+  });
   it('persists coordinate-only changes without changing postal address, GEO, source or slug', async () => {
     const h = setup({
       latitude: '-34.1234567',
@@ -315,17 +437,24 @@ describe('Property differential write regressions', () => {
       city: 'City 2',
       province: 'Province 2',
       neighborhoodId: null,
-      postalCode: '2000',
+      postalCode: undefined,
       assignedToId: null,
     });
     expect(h.resolve).toHaveBeenCalledTimes(1);
+    const manual = setup();
+    const withPostal = await manual.service.create(
+      { ...payload, postalCode: 'B1824ABC' },
+      'tenant-1',
+      'user-1',
+    );
+    expect(withPostal.postalCode).toBe('B1824ABC');
     await expect(
       h.service.create(payload, 'tenant-1', 'foreign-user'),
     ).rejects.toThrow(BadRequestException);
     expect(h.prisma.property.create).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps explicit archive/restore and only syncs degradation on archive', async () => {
+  it('withdraws publication on archive and rechecks before restoring the property', async () => {
     const h = setup();
     await h.service.update('property-1', 'tenant-1', { isActive: false }, user);
     expect(h.entity().isActive).toBe(false);
@@ -335,7 +464,7 @@ describe('Property differential write regressions', () => {
     );
     await h.service.update('property-1', 'tenant-1', { isActive: true }, user);
     expect(h.entity().isActive).toBe(true);
-    expect(h.trust.syncActiveListingsAfterDegradation).toHaveBeenCalledTimes(1);
+    expect(h.trust.syncActiveListingsAfterDegradation).toHaveBeenCalledTimes(2);
     expect(h.resolve).not.toHaveBeenCalled();
   });
 
@@ -509,6 +638,27 @@ describe('Property differential write regressions', () => {
     ).rejects.toThrow('neighborhoodId must belong');
   });
 
+  it('keeps the existing postal code when changing locality without a postal edit', async () => {
+    const h = setup();
+    await h.service.update(
+      'property-1',
+      'tenant-1',
+      {
+        provinceId: 'province-2',
+        localityId: 'locality-2',
+      },
+      user,
+    );
+    expect(h.entity().postalCode).toBe('1000');
+    await h.service.update(
+      'property-1',
+      'tenant-1',
+      { postalCode: 'B1824ABC' },
+      user,
+    );
+    expect(h.entity().postalCode).toBe('B1824ABC');
+  });
+
   it('keeps the existing required GEO parent contract on a changed neighborhood', async () => {
     const h = setup();
     await expect(
@@ -664,13 +814,22 @@ describe('Property differential write regressions', () => {
 
   it('keeps assignment replacement validations, tenant filters and transaction', async () => {
     const h = setup();
-    await h.attributes.replaceAll('property-1', 'tenant-1', {
-      features: [{ featureId: 'feature-0', value: '' }],
-    });
-    expect(h.prisma.propertyFeature.findUnique).toHaveBeenCalled();
+    await h.attributes.replaceAll(
+      'property-1',
+      'tenant-1',
+      {
+        features: [{ featureId: 'feature-0', value: '' }],
+      },
+      user,
+    );
+    expect(h.prisma.propertyFeature.findMany).toHaveBeenCalled();
     expect(h.prisma.$transaction).toHaveBeenCalledTimes(1);
     expect(h.prisma.propertyFeatureAssignment.deleteMany).toHaveBeenCalledWith({
-      where: { propertyId: 'property-1', tenantId: 'tenant-1' },
+      where: {
+        propertyId: 'property-1',
+        tenantId: 'tenant-1',
+        featureId: { notIn: ['feature-0'] },
+      },
     });
     expect(h.prisma.propertyFeatureAssignment.createMany).toHaveBeenCalledWith({
       data: [
@@ -683,7 +842,7 @@ describe('Property differential write regressions', () => {
       ],
     });
     await expect(
-      h.attributes.replaceAll('property-1', 'tenant-2', { features: [] }),
+      h.attributes.replaceAll('property-1', 'tenant-2', { features: [] }, user),
     ).rejects.toThrow(NotFoundException);
   });
 });

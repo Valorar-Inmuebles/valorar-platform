@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -32,24 +33,14 @@ export class PropertyPriceService {
     await this.assertTenantExists(tenantId);
     await this.assertListingBelongsToTenant(dto.listingId, tenantId);
 
-    const existingCount = await this.propertyPriceRepository.countByListing(
-      dto.listingId,
+    const price = await this.propertyPriceRepository.createWithPrimaryHandling({
       tenantId,
-    );
-
-    const isPrimary = existingCount === 0 ? true : (dto.isPrimary ?? false);
-
-    const price = await this.propertyPriceRepository.createWithPrimaryHandling(
-      {
-        tenantId,
-        listingId: dto.listingId,
-        amount: dto.amount,
-        currency: dto.currency,
-        isPrimary,
-        label: dto.label,
-      },
-      isPrimary,
-    );
+      listingId: dto.listingId,
+      amount: dto.amount,
+      currency: dto.currency,
+      isPrimary: dto.isPrimary ?? false,
+      label: dto.label,
+    });
 
     return PropertyPriceResponseDto.fromEntity(price);
   }
@@ -64,7 +55,7 @@ export class PropertyPriceService {
       listingId,
     });
 
-    return prices.map(PropertyPriceResponseDto.fromEntity);
+    return prices.map((price) => PropertyPriceResponseDto.fromEntity(price));
   }
 
   async findOne(
@@ -89,6 +80,12 @@ export class PropertyPriceService {
 
     if (!existing) {
       throw new NotFoundException(`Property price with id "${id}" not found`);
+    }
+
+    if (dto.currency !== undefined && dto.currency !== existing.currency) {
+      throw new ConflictException(
+        'La moneda de un precio ya creado no se puede cambiar. Eliminá el precio y creá uno nuevo en la otra moneda.',
+      );
     }
 
     const updateData = this.toUpdateData(dto);
@@ -232,10 +229,6 @@ export class PropertyPriceService {
 
     if (dto.amount !== undefined) {
       data.amount = dto.amount;
-    }
-
-    if (dto.currency !== undefined) {
-      data.currency = dto.currency;
     }
 
     if (dto.isPrimary !== undefined) {

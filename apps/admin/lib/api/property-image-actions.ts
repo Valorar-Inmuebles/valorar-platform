@@ -5,11 +5,13 @@ import { mapUnknownError } from "@/lib/api/error-map";
 import {
   createPropertyImage,
   deletePropertyImage,
+  deletePropertyImages,
   getPropertyImageUploadUrl,
   reorderPropertyImages,
   updatePropertyImage,
 } from "@/lib/api/property-image";
 import type {
+  AdminPropertyImage,
   CreatePropertyImagePayload,
   PropertyImageUploadUrlResponse,
   ReorderPropertyImageItem,
@@ -17,7 +19,7 @@ import type {
 } from "@/lib/api/types/property-image";
 
 export type ImageActionResult =
-  | { ok: true; id?: string }
+  | { ok: true; id?: string; image?: AdminPropertyImage }
   | { ok: false; error: string };
 
 export type UploadUrlActionResult =
@@ -52,7 +54,7 @@ export async function createPropertyImageAction(
   try {
     const image = await createPropertyImage(propertyId, payload);
     revalidateImagePaths(propertyId);
-    return { ok: true, id: image.id };
+    return { ok: true, id: image.id, image };
   } catch (error) {
     return toActionError(error);
   }
@@ -88,13 +90,13 @@ export async function markPropertyImageCoverAction(
 export async function reorderPropertyImagesAction(
   propertyId: string,
   items: ReorderPropertyImageItem[],
-): Promise<ImageActionResult> {
+): Promise<{ ok: true; images: AdminPropertyImage[] } | { ok: false; error: string }> {
   try {
-    await reorderPropertyImages(items);
+    const images = await reorderPropertyImages(items);
     revalidateImagePaths(propertyId);
-    return { ok: true };
+    return { ok: true, images };
   } catch (error) {
-    return toActionError(error);
+    return { ok: false, error: mapUnknownError(error) };
   }
 }
 
@@ -109,4 +111,12 @@ export async function deletePropertyImageAction(
   } catch (error) {
     return toActionError(error);
   }
+}
+
+export async function deletePropertyImagesAction(propertyId: string, ids: string[]): Promise<ImageActionResult> {
+  try {
+    await deletePropertyImages(propertyId, ids);
+    revalidateImagePaths(propertyId);
+    return { ok: true };
+  } catch (error) { return toActionError(error); }
 }

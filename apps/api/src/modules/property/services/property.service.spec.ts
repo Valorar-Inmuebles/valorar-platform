@@ -3,6 +3,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { PropertyService } from './property.service';
 
 jest.mock('../../../../generated/prisma/client', () => ({
+  PropertyAreaUnit: { M2: 'M2', HA: 'HA' },
   PropertyListingStatus: {
     DRAFT: 'DRAFT',
     ACTIVE: 'ACTIVE',

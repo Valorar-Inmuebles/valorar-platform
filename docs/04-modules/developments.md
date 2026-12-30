@@ -1,12 +1,31 @@
 # Developments Module (Emprendimientos)
 
+> **G2-DEV-03A (corrección de integración):** alta y edición comparten el mismo formulario Datos generales: Comercialización → Ubicación → Características, seguido por Estado (sólo edición) y botones generales. El selector G2 admite selección local antes de obtener ID; guardar, navegar o revisar publicación persisten las características pendientes mediante la solicitud de asignaciones después del alta/PATCH general. Fallos parciales conservan ID y datos para reintento sin duplicar; no hay botón de guardado independiente. No se afirma atomicidad entre solicitudes. UAT autenticada pendiente. [Informe de corrección](../09-roadmap/g2-dev-03a-report.md).
+
+> **Actualización RELEASE-PRE:** el operador aprobó funcionalmente los flujos corregidos G2-DEV-03A; la UAT visual completa por rol y viewport no está acreditada en el expediente. Ver [dictamen](../09-roadmap/release-pre-production-readiness.md).
+
+> **G2-DEV-03 (UX D1):** alta/edición usan tres pasos Datos generales → Unidades → Imágenes. Comercialización y características del proyecto se encuentran en Datos generales; rutas anteriores redirigen. Antes de navegar se guarda y obtiene ID; unidades no son obligatorias. Una tipología nueva presenta superficie total determinada opcional: se persiste `surfaceFrom=surfaceTo` sin nueva columna. Rangos históricos se muestran/editan como rangos sin cambiar por defecto; precio desde y conteos siguen D1. Publicar/retirar permanece una decisión explícita y separada de guardar. Códigos internos nuevos/editados usan A-Z/0-9/`-._` con conversión a mayúsculas; los históricos no se reescriben. [Informe de implementación](../09-roadmap/g2-dev-03-report.md).
+
+> **G2-DEV-02 (2026-12-28, migración aplicada sólo en Neon Development original):** Admin reutiliza catálogo G2 con grupos, opciones, sinónimos y conservación histórica por nivel. Asignaciones bajo lock tenant-scoped (`LEGACY` conserva D1; `ENFORCED` valida contexto); galería con registro confirmado y avance de alta a Imágenes. Publicación web **explícita** mediante `PATCH /developments/:id/publication` (booleano `enabled`) con permiso `development.update`, validación de portada y datos, decisión reversible y evento auditado. El read model público exige `publicationEnabled=true` además de los requisitos anteriores; migración snapshot aplicada 48/48, sin proyectos históricos en el destino. Nuevos proyectos no se publican al cargar portada. Se mantiene D1 para tipologías; no hay vínculo con unidades, fotos tipológicas ni nuevas superficies. [Aplicación y UAT](../09-roadmap/g2-dev-02-application-report.md).
+
 Versión: D1 Foundation
 
 ## Objetivo
 
 Administrar emprendimientos inmobiliarios dentro de un tenant. Entidad hermana de Property con la misma UX admin pero modelo de dominio independiente.
 
+La distinción futura entre emprendimiento, edificio, tipología y propiedad individual
+se aprueba **funcionalmente** en
+[`real-estate-v2-functional.md`](./real-estate-v2-functional.md) (DEF-07 y DEF-12),
+con gates propuestos en
+[`../09-roadmap/real-estate-v2-technical-plan.md`](../09-roadmap/real-estate-v2-technical-plan.md).
+No altera el modelo ni las relaciones vigentes de este documento.
+
 Documentación técnica: `docs/03-database/development-domain.md`
+
+GEO-09 preparado: selectores opcionales Neighborhood/SubNeighborhood bajo
+localidad V2, validación de padres activos en API y preservación de ubicación
+histórica al editar otros datos. Código postal manual y opcional.
 
 ---
 

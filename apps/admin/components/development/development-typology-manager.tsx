@@ -17,6 +17,7 @@ import { listDevelopmentTypologyFeatureAssignmentsAction } from "@/lib/api/devel
 import type { AdminDevelopmentTypology } from "@/lib/api/types/development-typology";
 import type { AdminDevelopmentTypologyFeatureAssignment } from "@/lib/api/types/development-typology-feature";
 import type { AdminPropertyFeature } from "@/lib/api/types/property-feature";
+import type { CatalogItem } from "@/lib/api/real-estate-catalog-types";
 
 type PanelMode = "create" | "edit" | null;
 
@@ -24,12 +25,14 @@ type DevelopmentTypologyManagerProps = {
   developmentId: string;
   typologies: AdminDevelopmentTypology[];
   featureCatalog: AdminPropertyFeature[];
+  groups: CatalogItem[]; features: CatalogItem[]; sets: CatalogItem[];
 };
 
 export function DevelopmentTypologyManager({
   developmentId,
   typologies,
   featureCatalog,
+  groups, features, sets,
 }: DevelopmentTypologyManagerProps) {
   const router = useRouter();
   const [panelMode, setPanelMode] = useState<PanelMode>(null);
@@ -39,6 +42,7 @@ export function DevelopmentTypologyManager({
     AdminDevelopmentTypologyFeatureAssignment[]
   >([]);
   const [loadingFeatures, setLoadingFeatures] = useState(false);
+  const [featureError, setFeatureError] = useState(false);
   const [pendingActionId, setPendingActionId] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
@@ -46,15 +50,19 @@ export function DevelopmentTypologyManager({
     setPanelMode(null);
     setEditingTypology(null);
     setFeatureAssignments([]);
+    setFeatureError(false);
   };
 
   const openCreate = () => {
     setEditingTypology(null);
     setFeatureAssignments([]);
+    setFeatureError(false);
     setPanelMode("create");
   };
 
   const openEdit = (typology: AdminDevelopmentTypology) => {
+    setFeatureError(false);
+    setFeatureAssignments([]);
     setEditingTypology(typology);
     setPanelMode("edit");
   };
@@ -75,7 +83,7 @@ export function DevelopmentTypologyManager({
       })
       .catch(() => {
         if (!cancelled) {
-          setFeatureAssignments([]);
+          setFeatureError(true);
         }
       })
       .finally(() => {
@@ -87,7 +95,7 @@ export function DevelopmentTypologyManager({
     return () => {
       cancelled = true;
     };
-  }, [panelMode, editingTypology?.id]);
+  }, [panelMode, editingTypology]);
 
   const handleFormSuccess = () => {
     closePanel();
@@ -97,14 +105,14 @@ export function DevelopmentTypologyManager({
   return (
     <>
       <div className="mb-4 flex justify-end">
-        <Button onClick={openCreate}>Nueva unidad</Button>
+        <Button onClick={openCreate}>Nueva tipología</Button>
       </div>
 
       {typologies.length === 0 ? (
         <DevelopmentEmptyState
-          title="Sin unidades"
-          description="Agregá unidades para describir las variantes comerciales del emprendimiento."
-          action={<Button onClick={openCreate}>Nueva unidad</Button>}
+          title="Sin tipologías"
+          description="Agregá modelos de unidades para describir las variantes del emprendimiento."
+          action={<Button onClick={openCreate}>Nueva tipología</Button>}
         />
       ) : (
         <DevelopmentTypologyTable
@@ -121,26 +129,29 @@ export function DevelopmentTypologyManager({
       <SidePanel open={panelMode != null} onClose={closePanel} width="lg">
         <SidePanelHeader>
           <SidePanelTitle>
-            {panelMode === "create" ? "Nueva unidad" : "Editar unidad"}
+            {panelMode === "create" ? "Nueva tipología" : "Editar tipología"}
           </SidePanelTitle>
           <SidePanelDescription>
             {panelMode === "create"
               ? "Solo el nombre y la descripción son obligatorios. Podés completar el resto más adelante."
-              : "Modificá los datos y las características de la unidad."}
+              : "Modificá los datos y las características de la tipología."}
           </SidePanelDescription>
         </SidePanelHeader>
 
         <SidePanelContent>
-          {panelMode ? (
+          {featureError ? <p role="alert" className="text-sm text-red-700">No se pudieron cargar las características de esta tipología. Cerrá el panel y volvé a abrirlo para reintentar.</p> : null}
+          {loadingFeatures ? <p role="status" className="text-sm text-muted">Cargando características…</p> : null}
+          {panelMode && !loadingFeatures && !featureError ? (
             <DevelopmentTypologyForm
               developmentId={developmentId}
               mode={panelMode}
               typology={editingTypology ?? undefined}
               sortOrder={typologies.length}
               featureCatalog={featureCatalog}
-              featureAssignments={
-                loadingFeatures ? [] : featureAssignments
-              }
+              groups={groups}
+              features={features}
+              sets={sets}
+              featureAssignments={featureAssignments}
               onSuccess={handleFormSuccess}
               onCancel={closePanel}
             />

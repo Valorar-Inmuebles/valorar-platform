@@ -1,7 +1,11 @@
 import { ConflictException, Injectable } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { propertySlugCandidate } from '@repo/property-rules';
-import { Prisma, Property } from '../../../../generated/prisma/client';
+import {
+  Prisma,
+  Property,
+  PropertyType,
+} from '../../../../generated/prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { propertyInclude } from '../utils/property-location';
 import {
@@ -27,6 +31,13 @@ export interface FindManyPropertiesOptions {
 @Injectable()
 export class PropertyRepository {
   constructor(private readonly prisma: PrismaService) {}
+
+  findAssignableSubtype(id: string, type: PropertyType) {
+    return this.prisma.propertySubtype.findFirst({
+      where: { id, isActive: true, types: { some: { propertyType: type } } },
+      select: { id: true },
+    });
+  }
 
   create(
     data: CreatePropertyData,

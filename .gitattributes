@@ -1,0 +1,3 @@
+apps/api/prisma/migrations/202612160001_geographic_catalog_v2_foundation/migration.sql text eol=lf
+apps/api/prisma/migrations/202612170001_geographic_catalog_v2_operational/migration.sql text eol=lf
+apps/api/prisma/migrations/202612200001_geo_catalog_basic_admin/migration.sql text eol=lf

@@ -151,6 +151,20 @@ export const navigation: NavSection[] = [
         iconId: "layers",
         superAdminOnly: true,
       },
+      {
+        id: "platform-geo-catalog",
+        label: "Catálogo geográfico",
+        href: "/plataforma/catalogo-geografico",
+        iconId: "layers",
+        superAdminOnly: true,
+      },
+      {
+        id: "platform-real-estate-catalog",
+        label: "Catálogo inmobiliario",
+        href: "/plataforma/catalogo-inmobiliario",
+        iconId: "layers",
+        superAdminOnly: true,
+      },
     ],
   },
   {

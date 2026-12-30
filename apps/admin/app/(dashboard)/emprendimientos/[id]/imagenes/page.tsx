@@ -1,4 +1,6 @@
 import { notFound } from "next/navigation";
+import Link from "next/link";
+import { Button } from "@repo/ui/button";
 import { DevelopmentImageManager } from "@/components/development/development-image-manager";
 import { DevelopmentPageShell } from "@/components/development/development-page-shell";
 import { ApiErrorPanel } from "@/components/shared/api-error-panel";
@@ -35,6 +37,9 @@ export default async function EmprendimientoImagenesPage({
             developmentIsActive={development.isActive}
             images={images}
           />
+          <div className="border-t border-border pt-4">
+            <Link href={`/emprendimientos/${id}/tipologias`}><Button variant="secondary">Volver a Unidades</Button></Link>
+          </div>
         </div>
       </DevelopmentPageShell>
     );

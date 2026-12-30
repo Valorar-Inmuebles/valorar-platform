@@ -1,6 +1,11 @@
-import { Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+} from '@nestjs/common';
 import { Prisma, PropertyImage } from '../../../../generated/prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { MAX_PROPERTY_IMAGES } from '../../storage/storage.constants';
 
 export type CreatePropertyImageData = Prisma.PropertyImageUncheckedCreateInput;
 
@@ -14,24 +19,85 @@ export interface FindManyPropertyImagesOptions {
 export class PropertyImageRepository {
   constructor(private readonly prisma: PrismaService) {}
 
+  private withParent<T>(
+    tenantId: string,
+    propertyId: string,
+    work: (tx: Prisma.TransactionClient) => Promise<T>,
+  ): Promise<T> {
+    return this.prisma.$transaction(
+      async (tx) => {
+        const roots = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM "Property" WHERE id=${propertyId} AND "tenantId"=${tenantId} FOR UPDATE`;
+        if (!roots.length)
+          throw new BadRequestException(
+            'Propiedad no disponible para este tenant.',
+          );
+        return work(tx);
+      },
+      { timeout: 15000 },
+    );
+  }
+
   createWithCoverHandling(
     data: CreatePropertyImageData,
     demoteOthers: boolean,
   ): Promise<PropertyImage> {
-    if (!demoteOthers) {
-      return this.prisma.propertyImage.create({ data });
-    }
-
-    return this.prisma.$transaction(async (tx) => {
-      await tx.propertyImage.updateMany({
+    return this.withParent(data.tenantId, data.propertyId, async (tx) => {
+      // Serialize registrations of the same object even across different roots.
+      await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${data.storageKey}, 0))`;
+      const foreignProperty = await tx.propertyImage.findFirst({
         where: {
-          propertyId: data.propertyId,
-          tenantId: data.tenantId,
+          storageKey: data.storageKey,
+          NOT: { tenantId: data.tenantId, propertyId: data.propertyId },
         },
-        data: { isCover: false },
       });
-
-      return tx.propertyImage.create({ data });
+      const foreignDevelopment = await tx.developmentImage.findFirst({
+        where: { storageKey: data.storageKey },
+      });
+      if (foreignProperty || foreignDevelopment)
+        throw new ConflictException('La clave ya pertenece a otra galería.');
+      const existing = await tx.propertyImage.findFirst({
+        where: {
+          tenantId: data.tenantId,
+          propertyId: data.propertyId,
+          storageKey: data.storageKey,
+        },
+      });
+      if (existing) {
+        if (
+          existing.url !== (data.url ?? null) ||
+          existing.altText !== (data.altText ?? null) ||
+          existing.mimeType !== (data.mimeType ?? null) ||
+          existing.fileSize !== (data.fileSize ?? null)
+        )
+          throw new ConflictException(
+            'La clave ya fue registrada con otros datos.',
+          );
+        return existing;
+      }
+      const images = await tx.propertyImage.findMany({
+        where: { tenantId: data.tenantId, propertyId: data.propertyId },
+        orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
+      });
+      if (images.length >= MAX_PROPERTY_IMAGES)
+        throw new ConflictException('Se alcanzó el límite de imágenes.');
+      for (const [index, image] of images.entries()) {
+        await tx.propertyImage.update({
+          where: { id: image.id },
+          data: {
+            sortOrder: index + (demoteOthers ? 1 : 0),
+            isCover: !demoteOthers && index === 0,
+          },
+        });
+      }
+      const created = await tx.propertyImage.create({
+        data: {
+          ...data,
+          sortOrder: demoteOthers ? 0 : images.length,
+          isCover: images.length === 0 || demoteOthers,
+        },
+      });
+      return created;
     });
   }
 
@@ -78,7 +144,10 @@ export class PropertyImageRepository {
     tenantId: string,
     propertyIds: string[],
   ): Promise<Map<string, { imageCount: number; hasCoverImage: boolean }>> {
-    const stats = new Map<string, { imageCount: number; hasCoverImage: boolean }>();
+    const stats = new Map<
+      string,
+      { imageCount: number; hasCoverImage: boolean }
+    >();
 
     for (const propertyId of propertyIds) {
       stats.set(propertyId, { imageCount: 0, hasCoverImage: false });
@@ -138,28 +207,25 @@ export class PropertyImageRepository {
       return this.update(id, tenantId, data);
     }
 
-    return this.prisma.$transaction(async (tx) => {
-      await tx.propertyImage.updateMany({
-        where: {
-          propertyId,
-          tenantId,
-          NOT: { id },
-        },
-        data: { isCover: false },
+    return this.withParent(tenantId, propertyId, async (tx) => {
+      const images = await tx.propertyImage.findMany({
+        where: { tenantId, propertyId },
+        orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
       });
-
-      const result = await tx.propertyImage.updateMany({
-        where: { id, tenantId },
-        data,
-      });
-
-      if (result.count === 0) {
-        return null;
+      const target = images.find((image) => image.id === id);
+      if (!target) return null;
+      const ordered = [target, ...images.filter((image) => image.id !== id)];
+      for (const [index, image] of ordered.entries()) {
+        await tx.propertyImage.update({
+          where: { id: image.id },
+          data: {
+            sortOrder: index,
+            isCover: index === 0,
+            ...(image.id === id ? data : {}),
+          },
+        });
       }
-
-      return tx.propertyImage.findFirst({
-        where: { id, tenantId },
-      });
+      return tx.propertyImage.findFirst({ where: { id, tenantId } });
     });
   }
 
@@ -169,35 +235,47 @@ export class PropertyImageRepository {
     propertyId: string,
     wasCover: boolean,
   ): Promise<boolean> {
-    return this.prisma.$transaction(async (tx) => {
-      if (wasCover) {
-        const nextCover = await tx.propertyImage.findFirst({
-          where: {
-            propertyId,
-            tenantId,
-            NOT: { id },
-          },
-          orderBy: { createdAt: 'asc' },
-        });
+    void wasCover;
+    const removed = await this.deleteManyWithPromotion(
+      [id],
+      tenantId,
+      propertyId,
+    );
+    return removed.length === 1;
+  }
 
-        if (nextCover) {
-          await tx.propertyImage.updateMany({
-            where: { propertyId, tenantId },
-            data: { isCover: false },
-          });
-
-          await tx.propertyImage.updateMany({
-            where: { id: nextCover.id, tenantId },
-            data: { isCover: true },
-          });
-        }
-      }
-
-      const result = await tx.propertyImage.deleteMany({
-        where: { id, tenantId },
+  deleteManyWithPromotion(
+    ids: string[],
+    tenantId: string,
+    propertyId: string,
+  ): Promise<PropertyImage[]> {
+    return this.withParent(tenantId, propertyId, async (tx) => {
+      const existing = await tx.propertyImage.findMany({
+        where: { tenantId, propertyId },
+        orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
       });
-
-      return result.count > 0;
+      const requested = new Set(ids);
+      if (
+        requested.size !== ids.length ||
+        existing.filter((image) => requested.has(image.id)).length !==
+          ids.length
+      )
+        throw new BadRequestException(
+          'La selección contiene imágenes ajenas o duplicadas.',
+        );
+      const deleted = existing.filter((image) => requested.has(image.id));
+      await tx.propertyImage.deleteMany({
+        where: { tenantId, propertyId, id: { in: ids } },
+      });
+      for (const [index, image] of existing
+        .filter((item) => !requested.has(item.id))
+        .entries()) {
+        await tx.propertyImage.update({
+          where: { id: image.id },
+          data: { sortOrder: index, isCover: index === 0 },
+        });
+      }
+      return deleted;
     });
   }
 
@@ -206,25 +284,34 @@ export class PropertyImageRepository {
     propertyId: string,
     items: Array<{ id: string; sortOrder: number }>,
   ): Promise<PropertyImage[]> {
-    return this.prisma.$transaction(async (tx) => {
-      for (const item of items) {
-        const result = await tx.propertyImage.updateMany({
-          where: { id: item.id, tenantId, propertyId },
-          data: { sortOrder: item.sortOrder },
+    return this.withParent(tenantId, propertyId, async (tx) => {
+      const existing = await tx.propertyImage.findMany({
+        where: { tenantId, propertyId },
+        select: { id: true },
+      });
+      const submitted = new Set(items.map((item) => item.id));
+      if (
+        items.length !== existing.length ||
+        submitted.size !== existing.length ||
+        existing.some((image) => !submitted.has(image.id))
+      )
+        throw new ConflictException(
+          'La galería cambió; actualizá y volvé a ordenar.',
+        );
+      const ordered = [...items].sort((a, b) => a.sortOrder - b.sortOrder);
+      if (ordered.some((item, index) => item.sortOrder !== index))
+        throw new BadRequestException(
+          'El orden debe ser completo y consecutivo.',
+        );
+      for (const [index, item] of ordered.entries()) {
+        await tx.propertyImage.update({
+          where: { id: item.id },
+          data: { sortOrder: index, isCover: index === 0 },
         });
-
-        if (result.count === 0) {
-          return [];
-        }
       }
-
       return tx.propertyImage.findMany({
         where: { tenantId, propertyId },
-        orderBy: [
-          { isCover: 'desc' },
-          { sortOrder: 'asc' },
-          { createdAt: 'asc' },
-        ],
+        orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
       });
     });
   }

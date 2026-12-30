@@ -11,6 +11,8 @@ export type PublicationCheckInput = {
   hasCoverImage: boolean;
   listingStatus: string;
   hasPrimaryPrice: boolean;
+  /** Undefined is only for legacy callers; persisted operations provide an explicit value. */
+  publicationEnabled?: boolean;
 };
 
 export type PublicationCheck = {

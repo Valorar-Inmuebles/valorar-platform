@@ -1,5 +1,39 @@
 # Current Schema
 
+> **G2-DEV-02 (aplicado sólo en Neon Development original, 2026-12-28):** `202612280001_development_explicit_publication` aplicada, **48/48**. `Development.publicationEnabled=false` por default y `publicationDecidedAt?`; `DevelopmentPublicationEvent` registra futuras decisiones por actor/tenant. Snapshot exacto de visibilidad anterior; el destino tenía 0 emprendimientos, por lo que no creó decisiones históricas. `DevelopmentTypology`, edificios y vínculos con Property no cambian. Ver [aplicación y postflight](../09-roadmap/g2-dev-02-application-report.md); G2-DEV-01 documenta la preparación anterior, no el estado actual. No inferir aplicación en otros entornos.
+
+> **G2-PROPERTY-CLOSE (2026-12-28):** en el Neon Development original se comprobó por wrapper protegido la identidad `square-lab-71259415` / `br-hidden-mud-ach3itrr` / `ep-super-glade-ac3ywgv7` / `neondb.public`, con **47/47** migraciones finalizadas y `prisma migrate status` al día. G2-COM-02 aplicó `202612270002_property_listing_independent_publication`; G1-SUP-03 aplicó `202612270001_property_surfaces_price_currency_unique`. Las menciones de «pendiente de aplicación» en párrafos de gates anteriores describen su momento histórico y no el estado actual. No se infiere nada de otros entornos.
+
+> G2-COM-01: Prisma incluye `PropertyListing.publicationEnabled`, `publicationDecidedAt` y `SUSPENDED`; migración local `202612270002_property_listing_independent_publication` **preparada y no aplicada**. Contrato y transición: [property-commercial-publication.md](../04-modules/property-commercial-publication.md).
+
+**G1-SUP-03 (aplicado exclusivamente en Neon Development original, 2026-12-27):** `202612270001_property_surfaces_price_currency_unique` amplía `Property.totalArea` de `Decimal(10,2)` a `Decimal(14,2)` sin convertir valores existentes; incorpora `semiCoveredArea Decimal(10,2)?`, `propertyPlantCount Int?` y `totalAreaUnit PropertyAreaUnit? (M2|HA)` sin default ni backfill. `PropertyPrice` incorpora `UNIQUE(listingId,currency)`; comprobación de duplicados e índice atómicos. Prisma **46/46**, columnas nuevas NULL en los 753 históricos, 120 precios intactos. Aplicación/verificación: [`../09-roadmap/g1-sup-03-application-report.md`](../09-roadmap/g1-sup-03-application-report.md); contrato y matriz: [`../09-roadmap/g1-sup-02-implementation-report.md`](../09-roadmap/g1-sup-02-implementation-report.md). No inferir aplicación en otros entornos.
+
+**GEO-09 cierre simplificado (preparado, NO aplicado):** migración nueva
+`202612200001_geo_catalog_basic_admin` agrega `Locality.isActive`,
+`Neighborhood.isActive` (ambos default true) y `GeoCatalogOperation` mínimo
+con FK al usuario SU. `Department` y `SubNeighborhood` ya tienen `isActive`.
+El esquema Prisma y la migración están preparados juntos, pero Neon Development
+sigue con 43 migraciones hasta autorización posterior. Informe y preflight:
+`docs/08-geo/geo-09-catalog-administration-report.md`.
+
+**GEO-08B-APPLY (2026-12-19, solo Neon Development):** 10 `Neighborhood`
+de zonas comerciales CABA (6 Palermo, 4 Belgrano), vinculados a los barrios
+oficiales `Locality` UTA V2; 10 referencias `MANUAL_GCBA` con correspondencia
+`PENDING`. Los 48 barrios oficiales, sus IDs/slugs/padres, las 43 migraciones,
+`SubNeighborhood` (0) y el esquema permanecen intactos. Fuente y evidencia:
+`docs/08-geo/geo-08b-caba-apply-report.md`.
+
+**GEO-07C.2:** sin migraciones ni datos aplicados. `Neighborhood` sigue vacío
+en Development. Importador incremental reutilizable y dry-run nacional:
+2.635 altas propuestas, 0 reutilizaciones, 0 conflictos. Fuentes, decisiones
+de licencia y lote en `docs/03-database/geo-v2-neighborhoods-national.md` y
+`docs/08-geo/geo-07c2-national-neighborhood-report.md`.
+
+**GEO-07C.1 (2026-12-18):** sin cambio estructural ni aplicación de datos;
+`Neighborhood` permanece vacío en Development. Importador piloto incremental
+con dry-run 4 altas/0 conflictos; usa FK a `Locality` UTA V2 y tablas de
+procedencia existentes. Contrato: `docs/03-database/geo-v2-neighborhoods-pilot.md`.
+
 El alta ordinaria de Property registra `PropertyContractHistoryEvidence` para
 identidad nueva observada desde INSERT y exige `PropertyStorageCoverage` creada
 por trigger, atómicamente. No se backfillean raíces anteriores ni se modifica el
@@ -463,6 +497,8 @@ AGENT
 
 # Property Domain v1
 
+> **G2 estructural e inicialización de metadatos aplicados exclusivamente en Neon Development original (2026-12-21):** `apps/api/prisma/schema.prisma` agrega las tablas globales `PropertyTypeCatalog`, `PropertySubtype`, `PropertySubtypeType`, `PropertyFeatureGroup`, `PropertyFeatureOptionSet`, `PropertyFeatureSynonym`, `PropertyFeatureApplicability`, `PropertyCatalogChange`; en `Property` agrega `subtypeId?` y en `PropertyFeature`, `groupId?`, `optionSetId?`, `isFilterable=false`, `ruleState=LEGACY`. Migración `202612210001_property_catalog_g2_structure` aplicada y catálogo inicializado con 12 tipos, nueve subtipos/12 vínculos, nueve grupos, tres sets, cuatro sinónimos y 274 metadatos de aplicabilidad; **ninguna regla activada**, sin subtipos de Property históricos ni nuevas features. Los 12 valores de `PropertyType`, cuatro categorías y tres tablas de asignación se preservan. No inferir que otros ambientes están migrados/inicializados; detalle: `../09-roadmap/real-estate-v2-g2-initialization-report.md`.
+
 Estado: migrado (`202606150001_property_foundation`).
 
 Documentación detallada: `docs/03-database/property-domain.md`
@@ -692,7 +728,9 @@ No contiene publicaciones comerciales ni precios.
 | geocodeSource  | GeocodeSource?      | Origen geocodificación                   |
 | geocodeAccuracy | GeocodeAccuracy?   | Precisión de coordenadas                 |
 | totalArea      | Decimal?            | Metros totales (m²)                      |
+| totalAreaUnit  | PropertyAreaUnit?   | Unidad de captura explícita M2/HA; NULL histórico sin procedencia |
 | coveredArea    | Decimal?            | Metros cubiertos (m²)                    |
+| semiCoveredArea | Decimal?           | Superficie semicubierta propia (m²), opcional |
 | uncoveredArea  | Decimal?            | Metros descubiertos (m²)                 |
 | lotFront       | Decimal?            | Frente del terreno (m)                   |
 | lotDepth       | Decimal?            | Fondo del terreno (m)                    |
@@ -701,6 +739,7 @@ No contiene publicaciones comerciales ni precios.
 | bathrooms      | Int?                | Baños                                    |
 | halfBathrooms  | Int?                | Toilettes                                |
 | parkingSpaces  | Int?                | Cocheras                                 |
+| propertyPlantCount | Int?            | Plantas de la unidad (1–999), no piso postal ni edificio |
 | yearBuilt      | Int?                | Año de construcción                      |
 | orientation    | Orientation?        | Orientación                              |
 | layout         | PropertyLayout?     | Disposición                              |
@@ -838,7 +877,7 @@ Property "Casa Palermo"
 
 ## Reglas
 
-* Múltiples precios por publicación; se permiten varias entradas en la misma moneda si tienen `label` distinto (ej. contado / financiado).
+* Un precio por moneda y publicación (`UNIQUE(listingId,currency)` al aplicar G1-SUP-02); `label` histórico permanece sin convertirse en identidad.
 * Exactamente un `isPrimary = true` por publicación cuando existen precios (validación en aplicación).
 * Primer precio auto `isPrimary = true`.
 * Promoción automática al eliminar o desmarcar el principal (si hay otros precios).
@@ -1041,6 +1080,36 @@ En Capital Federal, cada barrio es una localidad (Palermo, Belgrano, etc.).
 | updatedAt | DateTime | |
 
 Subdivisión opcional. `slug` y `search` se generan automáticamente desde `name` — no editables.
+
+## GEO-07A — estructura V2 aplicada solo en Neon Development
+
+Migración `202612160001_geographic_catalog_v2_foundation` y contrato detallado en
+[`geo-v2-foundation.md`](./geo-v2-foundation.md). `Department` cuelga de Province;
+`Locality.departmentId` es opcional y respeta `provinceId` por FK compuesta.
+`SubNeighborhood` cuelga de Neighborhood. `Property` y `Development` reciben
+`subNeighborhoodId` nullable; RentalContract conserva el esquema anterior.
+`GeoExternalRecord` y `GeoCorrespondence` registran referencias y decisiones
+trazables sin importar registros. Ambas unicidades de Locality por provincia
+(`name` y `slug`) se mantienen; D02 se habilitará en GEO-07B. **Aplicada únicamente
+en Development, sin poblar**; el modelo y contratos operativos siguen en V1 hasta
+un gate posterior.
+
+GEO-07B.1 aplicado solo en Neon Development: 529 Department Georef (379 departamentos,
+135 partidos, 15 comunas), 553 GeoExternalRecord y 553 GeoCorrespondence `PENDING`.
+Provincias/Locality y sus FKs conservadas; ver `geo-v2-departments-import.md`.
+GEO-07B.2 produjo únicamente un plan de solo lectura para las 20.376 Locality:
+**cero asignaciones acreditables**, sin cambios de schema o datos. Informe en
+`docs/08-geo/geo-07b2-report.md` y plan JSON en `apps/api/resultados/geo-07b2-plan.json`.
+GEO-07B.2B añadió exclusivamente un delta offline de fuentes censales/asentamientos
+sin nuevos registros ni asignaciones (`docs/08-geo/geo-07b2b-report.md`).
+GEO-07B.3 preparó la migración `202612170001_geographic_catalog_v2_operational`
+(elegibilidad V2 y homónimos); el plan Georef inicial de 570 altas se sustituyó
+por la decisión UTA. GEO-07B.3-UTA-APPLY aplicó **solo en Neon Development** esa
+migración con `Locality.legacyVisible=true` para V1 y 13.214 altas UTA con
+`legacyVisible=false` y `V2_SELECTABLE`, bajo 517 departamentos acreditados.
+Catálogo resultante: 33.590 Locality, 20.376 V1 preservadas, 307 UTA en
+cuarentena sin incorporar; 43/43 migraciones aplicadas, ninguna fallida. Ver
+`geo-v2-uta-import.md` y `docs/08-geo/geo-07b3-uta-apply-report.md`.
 
 ---
 

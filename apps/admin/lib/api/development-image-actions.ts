@@ -5,11 +5,13 @@ import { mapUnknownError } from "@/lib/api/error-map";
 import {
   createDevelopmentImage,
   deleteDevelopmentImage,
+  deleteDevelopmentImages,
   getDevelopmentImageUploadUrl,
   reorderDevelopmentImages,
   updateDevelopmentImage,
 } from "@/lib/api/development-image";
 import type {
+  AdminDevelopmentImage,
   CreateDevelopmentImagePayload,
   DevelopmentImageUploadUrlResponse,
   ReorderDevelopmentImageItem,
@@ -17,7 +19,7 @@ import type {
 } from "@/lib/api/types/development-image";
 
 export type ImageActionResult =
-  | { ok: true; id?: string }
+  | { ok: true; id?: string; image?: AdminDevelopmentImage }
   | { ok: false; error: string };
 
 export type UploadUrlActionResult =
@@ -52,7 +54,7 @@ export async function createDevelopmentImageAction(
   try {
     const image = await createDevelopmentImage(developmentId, payload);
     revalidateImagePaths(developmentId);
-    return { ok: true, id: image.id };
+    return { ok: true, id: image.id, image };
   } catch (error) {
     return toActionError(error);
   }
@@ -88,13 +90,13 @@ export async function markDevelopmentImageCoverAction(
 export async function reorderDevelopmentImagesAction(
   developmentId: string,
   items: ReorderDevelopmentImageItem[],
-): Promise<ImageActionResult> {
+): Promise<{ ok: true; images: AdminDevelopmentImage[] } | { ok: false; error: string }> {
   try {
-    await reorderDevelopmentImages(items);
+    const images = await reorderDevelopmentImages(items);
     revalidateImagePaths(developmentId);
-    return { ok: true };
+    return { ok: true, images };
   } catch (error) {
-    return toActionError(error);
+    return { ok: false, error: mapUnknownError(error) };
   }
 }
 
@@ -109,4 +111,12 @@ export async function deleteDevelopmentImageAction(
   } catch (error) {
     return toActionError(error);
   }
+}
+
+export async function deleteDevelopmentImagesAction(developmentId: string, ids: string[]): Promise<ImageActionResult> {
+  try {
+    await deleteDevelopmentImages(developmentId, ids);
+    revalidateImagePaths(developmentId);
+    return { ok: true };
+  } catch (error) { return toActionError(error); }
 }

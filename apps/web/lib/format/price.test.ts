@@ -6,7 +6,7 @@ import {
 
 describe("formatPropertyPriceLabel", () => {
   it("formats priced properties", () => {
-    expect(formatPropertyPriceLabel(195000, "USD")).toBe("USD 195.000");
+    expect(formatPropertyPriceLabel(195000, "USD")).toBe("USD 195.000,00");
   });
 
   it('shows “Consultar precio” when price is missing', () => {

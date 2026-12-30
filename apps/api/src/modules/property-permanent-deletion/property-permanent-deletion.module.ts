@@ -38,7 +38,10 @@ import { PropertyImageCacheAdapter } from './recovery/property-image-cache.adapt
         new R2PropertyObjectAdapter(prisma),
     },
     PropertyRecoveryRepository,
-    PropertyImageCacheAdapter,
+    {
+      provide: PropertyImageCacheAdapter,
+      useFactory: () => new PropertyImageCacheAdapter(),
+    },
     {
       provide: PropertyRecoveryService,
       inject: [

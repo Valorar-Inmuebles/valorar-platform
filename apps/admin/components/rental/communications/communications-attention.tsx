@@ -73,7 +73,7 @@ export function CommunicationsAttention({ rows, canManage }: Props) {
           </span>
         </CardHeader>
         <CardContent flush>
-          <AdminTable variant="integrated" className="min-w-[880px]">
+          <AdminTable variant="integrated" className="admin-ui-table min-w-[880px]">
             <AdminTableHead>
               <AdminTableRow>
                 <AdminTableHeader>Tipo</AdminTableHeader>

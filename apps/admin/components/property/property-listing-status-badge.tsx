@@ -7,6 +7,7 @@ const STATUS_BADGE_VARIANT: Record<PropertyListingStatus, BadgeVariant> = {
   DRAFT: "warning",
   ACTIVE: "success",
   PAUSED: "neutral",
+  SUSPENDED: "neutral",
   RESERVED: "info",
   CLOSED: "neutral",
 };

@@ -76,12 +76,14 @@ vi.mock("@/lib/api/client", () => ({
     if (path.startsWith("/property-images")) return detailImages;
     if (path.endsWith("/features")) return detailFeatures;
     if (path.startsWith("/property-features")) return [];
+    if (path.startsWith("/real-estate-catalog/")) return { items: [], total: 0, page: 1, limit: 100 };
     if (path === "/users") return [];
     if (path === "/auth/me")
       return {
         id: "test-admin",
         role: "TENANT_ADMIN",
         tenantId: detailProperty.tenantId,
+        permissions: ["user.read"],
       };
     if (path === `/properties/${detailProperty.id}`) return detailProperty;
     throw new Error(`Unexpected read: ${path}`);
@@ -92,8 +94,6 @@ import { loadPropertyExecutiveContext } from "./load-property-executive-context"
 import { loadCommercializationContext } from "./load-commercialization-context";
 import { getPropertyDetailContext } from "@/lib/api/property-detail-context";
 import DataPage from "@/app/(dashboard)/propiedades/[id]/page";
-import CommercialPage from "@/app/(dashboard)/propiedades/[id]/publicaciones/page";
-import FeaturePage from "@/app/(dashboard)/propiedades/[id]/caracteristicas/page";
 import ImagePage from "@/app/(dashboard)/propiedades/[id]/imagenes/page";
 
 function componentProps(node: ReactNode): Record<string, unknown>[] {
@@ -123,9 +123,7 @@ describe("Property detail read fan-out (layout + actual tab page)", () => {
   it.each([
     // E4 reads the canonical session for its role-scoped panel, without adding
     // another property/detail-context request. Review loads on the client.
-    ["Datos", DataPage, baseline ? 16 : 5],
-    ["Comercialización", CommercialPage, baseline ? 10 : 1],
-    ["Características", FeaturePage, baseline ? 9 : 3],
+    ["Datos", DataPage, baseline ? 16 : 10],
     ["Imágenes", ImagePage, baseline ? 8 : 2],
   ] as const)("%s", async (name, Page, budget) => {
     const [header, page] = await Promise.all([
@@ -138,6 +136,9 @@ describe("Property detail read fan-out (layout + actual tab page)", () => {
       localityLabel: "City",
       lifecycleLabel: "Activa",
       commercialLabel: "Publicada",
+      eligibleOperationsCount: 1,
+      visibleOperationsCount: 1,
+      totalOperationsCount: 1,
       activeOperationsCount: 1,
       activeOperationLabels: ["Venta"],
       primaryPrice: {
@@ -175,27 +176,18 @@ describe("Property detail read fan-out (layout + actual tab page)", () => {
           }),
         ]),
       );
-    } else if (name === "Características") {
-      expect(props).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({ assignments: detailFeatures, catalog: [] }),
-        ]),
-      );
+      expect(props).toEqual(expect.arrayContaining([expect.objectContaining({
+        commercialization: expect.objectContaining({
+          listings: detailListings,
+          pricesByListingId: { "listing-1": detailPrices },
+        }),
+      })]));
     } else if (name === "Imágenes") {
       expect(props).toEqual(
         expect.arrayContaining([
           expect.objectContaining({
             images: detailImages,
             propertyIsActive: true,
-          }),
-        ]),
-      );
-    } else {
-      expect(props).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({
-            listings: detailListings,
-            pricesByListingId: { "listing-1": detailPrices },
           }),
         ]),
       );
@@ -270,7 +262,7 @@ describe("Property detail read fan-out (layout + actual tab page)", () => {
         loadCommercializationContext(detailProperty.id),
       ]);
       expect(header.snapshot.lifecycleLabel).toBe("Archivada");
-      expect(header.snapshot.commercialLabel).toBe("Borrador");
+      expect(header.snapshot.commercialLabel).toBe("No publicada");
       expect(header.snapshot.primaryPrice?.amount).toBe(100000);
       const operation = commercial.publishabilityByListingId["listing-1"]!;
       expect(operation.publicWebUrl).toBeNull();

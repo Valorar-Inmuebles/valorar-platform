@@ -44,7 +44,7 @@ export function RentalOccurrenceTable({
   };
   return (
     <>
-      <AdminTable className="min-w-[760px]">
+      <AdminTable className="admin-ui-table min-w-[760px]">
         <AdminTableHead>
           <tr>
             {showContract ? (

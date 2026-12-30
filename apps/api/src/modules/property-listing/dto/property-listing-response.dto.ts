@@ -22,6 +22,12 @@ export class PropertyListingResponseDto {
   @ApiProperty({ enum: PropertyListingStatus })
   status: PropertyListingStatus;
 
+  @ApiProperty()
+  publicationEnabled: boolean;
+
+  @ApiPropertyOptional()
+  publicationDecidedAt: Date | null;
+
   @ApiPropertyOptional()
   expensesAmount: number | null;
 
@@ -50,6 +56,8 @@ export class PropertyListingResponseDto {
       propertyId: listing.propertyId,
       listingType: listing.listingType,
       status: listing.status,
+      publicationEnabled: listing.publicationEnabled,
+      publicationDecidedAt: listing.publicationDecidedAt,
       expensesAmount:
         listing.expensesAmount != null ? Number(listing.expensesAmount) : null,
       expensesCurrency: listing.expensesCurrency,

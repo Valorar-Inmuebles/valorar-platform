@@ -1,5 +1,14 @@
 # Development Domain (Emprendimientos)
 
+> **G2-DEV-03 (sin migración):** para nuevas tipologías con superficie total determinada, Admin usa `surfaceFrom=surfaceTo` en el esquema D1. Valores históricos distintos se conservan como rangos y no se reescriben en ediciones ajenas. Códigos internos históricos incompatibles tampoco se modifican; sólo se valida el valor cuando se cambia. No se agregan columnas, vínculos de unidades ni backfills.
+
+> **G2-DEV-02 (2026-12-28, aplicado sólo en Neon Development original):** `Development` agrega `publicationEnabled=false`, `publicationDecidedAt?`, unique `(tenantId,id)` para el FK compuesto de `DevelopmentPublicationEvent` (tenant, desarrollo, actor técnico, transición, fecha). La migración snapshot preservó los conjuntos históricos visibles/ocultos `[]/[]` de ese destino, donde no había proyectos; 48/48 migraciones aplicadas. No hay `Building`, relación `Property → DevelopmentTypology`, galería tipológica ni contadores propios de distribución: el release mantiene D1. `Development.priceFrom` y `DevelopmentTypology.priceFrom` son importes desde por entidad, no `PropertyListing`; `surfaceFrom/To` son rangos, no superficies de unidad individual. [Aplicación](../09-roadmap/g2-dev-02-application-report.md).
+
+> Relación vigente: entidad independiente de Property. Edificio y vínculos
+> opcionales con unidades son definiciones funcionales futuras, no cambios de
+> esquema aprobados: [`../04-modules/real-estate-v2-functional.md`](../04-modules/real-estate-v2-functional.md)
+> y [`../09-roadmap/real-estate-v2-technical-plan.md`](../09-roadmap/real-estate-v2-technical-plan.md).
+
 Versión: D1 Foundation + refinamiento tipologías/características (cocheras + whitelist) + orden editorial
 
 ## Objetivo

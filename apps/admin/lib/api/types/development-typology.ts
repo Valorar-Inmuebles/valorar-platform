@@ -30,9 +30,15 @@ export type CreateDevelopmentTypologyPayload = {
   sortOrder?: number;
 };
 
-export type UpdateDevelopmentTypologyPayload = Partial<
-  Omit<CreateDevelopmentTypologyPayload, "developmentId">
->;
+export type UpdateDevelopmentTypologyPayload = Pick<CreateDevelopmentTypologyPayload, "name" | "description"> & {
+  totalCount?: number | null;
+  availableCount?: number | null;
+  surfaceFrom?: number | null;
+  surfaceTo?: number | null;
+  priceFrom?: number | null;
+  currency?: PriceCurrency | null;
+  sortOrder?: number;
+};
 
 export type DevelopmentTypologyFormValues = {
   name: string;

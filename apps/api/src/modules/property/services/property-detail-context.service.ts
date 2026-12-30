@@ -62,6 +62,7 @@ export class PropertyDetailContextService {
             imageCount,
             hasCoverImage,
             listingStatus: listing.status,
+            publicationEnabled: listing.publicationEnabled,
             hasPrimaryPrice: listing.prices.some((price) => price.isPrimary),
           }),
         ),

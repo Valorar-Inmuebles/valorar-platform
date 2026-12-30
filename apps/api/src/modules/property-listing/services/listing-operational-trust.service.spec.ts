@@ -19,13 +19,19 @@ jest.mock('../../property/repositories/property.repository', () => ({
   PropertyRepository: class PropertyRepository {},
 }));
 
-jest.mock('../../property-image/repositories/property-image.repository', () => ({
-  PropertyImageRepository: class PropertyImageRepository {},
-}));
+jest.mock(
+  '../../property-image/repositories/property-image.repository',
+  () => ({
+    PropertyImageRepository: class PropertyImageRepository {},
+  }),
+);
 
-jest.mock('../../property-price/repositories/property-price.repository', () => ({
-  PropertyPriceRepository: class PropertyPriceRepository {},
-}));
+jest.mock(
+  '../../property-price/repositories/property-price.repository',
+  () => ({
+    PropertyPriceRepository: class PropertyPriceRepository {},
+  }),
+);
 
 import { PropertyListingRepository } from '../repositories/property-listing.repository';
 import { PropertyRepository } from '../../property/repositories/property.repository';
@@ -79,13 +85,18 @@ describe('ListingOperationalTrustService', () => {
     service = module.get(ListingOperationalTrustService);
   });
 
-  it('pauses ACTIVE listings when cover image is missing', async () => {
+  it('withdraws publication without changing commercial status when cover is missing', async () => {
     propertyRepository.findById.mockResolvedValue({
       id: 'property-1',
       isActive: true,
     });
     propertyListingRepository.findMany.mockResolvedValue([
-      { id: 'listing-1', propertyId: 'property-1', status: 'ACTIVE' },
+      {
+        id: 'listing-1',
+        propertyId: 'property-1',
+        status: 'ACTIVE',
+        publicationEnabled: true,
+      },
     ]);
     propertyImageRepository.countByProperty.mockResolvedValue(2);
     propertyImageRepository.hasCoverImage.mockResolvedValue(false);
@@ -101,17 +112,22 @@ describe('ListingOperationalTrustService', () => {
     expect(propertyListingRepository.update).toHaveBeenCalledWith(
       'listing-1',
       'tenant-1',
-      { status: 'PAUSED' },
+      { publicationEnabled: false },
     );
   });
 
-  it('pauses ACTIVE listings when property is archived', async () => {
+  it('withdraws publication when property is archived', async () => {
     propertyRepository.findById.mockResolvedValue({
       id: 'property-1',
       isActive: false,
     });
     propertyListingRepository.findMany.mockResolvedValue([
-      { id: 'listing-1', propertyId: 'property-1', status: 'ACTIVE' },
+      {
+        id: 'listing-1',
+        propertyId: 'property-1',
+        status: 'ACTIVE',
+        publicationEnabled: true,
+      },
     ]);
     propertyImageRepository.countByProperty.mockResolvedValue(3);
     propertyImageRepository.hasCoverImage.mockResolvedValue(true);
@@ -132,7 +148,12 @@ describe('ListingOperationalTrustService', () => {
       isActive: true,
     });
     propertyListingRepository.findMany.mockResolvedValue([
-      { id: 'listing-1', propertyId: 'property-1', status: 'ACTIVE' },
+      {
+        id: 'listing-1',
+        propertyId: 'property-1',
+        status: 'ACTIVE',
+        publicationEnabled: true,
+      },
     ]);
     propertyImageRepository.countByProperty.mockResolvedValue(2);
     propertyImageRepository.hasCoverImage.mockResolvedValue(true);
@@ -160,9 +181,62 @@ describe('ListingOperationalTrustService', () => {
 
     await service.syncActiveListingsForListing('listing-1', 'tenant-1');
 
-    expect(propertyListingRepository.findMany).toHaveBeenCalledWith('tenant-1', {
-      propertyId: 'property-1',
-      status: 'ACTIVE',
+    expect(propertyListingRepository.findMany).toHaveBeenCalledWith(
+      'tenant-1',
+      {
+        propertyId: 'property-1',
+      },
+    );
+  });
+
+  it('never republishes an operation when missing requirements are restored', async () => {
+    propertyRepository.findById.mockResolvedValue({
+      id: 'property-1',
+      isActive: true,
     });
+    propertyListingRepository.findMany.mockResolvedValue([
+      {
+        id: 'listing-1',
+        propertyId: 'property-1',
+        status: 'ACTIVE',
+        publicationEnabled: false,
+      },
+    ]);
+    expect(
+      await service.syncActiveListingsAfterDegradation(
+        'property-1',
+        'tenant-1',
+      ),
+    ).toEqual([]);
+    expect(propertyListingRepository.update).not.toHaveBeenCalled();
+  });
+
+  it('withdraws a reserved publication on archive without changing its status', async () => {
+    propertyRepository.findById.mockResolvedValue({
+      id: 'property-1',
+      isActive: false,
+    });
+    propertyListingRepository.findMany.mockResolvedValue([
+      {
+        id: 'listing-1',
+        propertyId: 'property-1',
+        status: 'RESERVED',
+        publicationEnabled: true,
+      },
+    ]);
+    propertyImageRepository.countByProperty.mockResolvedValue(1);
+    propertyImageRepository.hasCoverImage.mockResolvedValue(true);
+    propertyPriceRepository.hasPrimaryPrice.mockResolvedValue(false);
+    expect(
+      await service.syncActiveListingsAfterDegradation(
+        'property-1',
+        'tenant-1',
+      ),
+    ).toEqual(['listing-1']);
+    expect(propertyListingRepository.update).toHaveBeenCalledWith(
+      'listing-1',
+      'tenant-1',
+      { publicationEnabled: false },
+    );
   });
 });

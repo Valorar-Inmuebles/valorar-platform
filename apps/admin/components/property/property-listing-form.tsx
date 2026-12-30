@@ -1,4 +1,5 @@
 "use client";
+import { AdminCheckbox } from "@/components/shared/admin-checkbox";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -18,7 +19,6 @@ import {
   Label,
 } from "@repo/ui/form-field";
 import { CurrencyInput } from "@repo/ui/currency-input";
-import { Input } from "@repo/ui/input";
 import { Select } from "@repo/ui/select";
 import { useToast } from "@repo/ui/toast";
 import { PropertyListingStatusBadge } from "@/components/property/property-listing-status-badge";
@@ -227,14 +227,12 @@ export function PropertyListingForm({
 
           <FormField className="md:col-span-2">
             <label className="flex items-center gap-2 text-sm text-foreground">
-              <input
-                type="checkbox"
+              <AdminCheckbox
                 checked={values.isFeatured}
                 onChange={(event) =>
                   updateField("isFeatured", event.target.checked)
                 }
                 disabled={isPending}
-                className="size-4 rounded border-border"
               />
               Publicación destacada
             </label>

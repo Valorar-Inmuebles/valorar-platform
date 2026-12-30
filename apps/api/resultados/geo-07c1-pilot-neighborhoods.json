@@ -1,0 +1,113 @@
+{
+  "capturedAt": "2026-12-18T00:00:00.000Z",
+  "rows": [
+    {
+      "name": "Villa Caraza",
+      "province": "Buenos Aires",
+      "department": "Lanús",
+      "locality": "LANUS OESTE",
+      "parentUtaCode": "064340434010003",
+      "source": "OSM",
+      "objectType": "NODE",
+      "externalId": "198442095",
+      "datasetVersion": "sha256:b94b4cc37b56d9babc7a692b102ce0f290648036ea808f1cfb6a6d942e424a2e",
+      "sourceReference": "https://www.openstreetmap.org/node/198442095",
+      "license": "ODbL-1.0",
+      "evidence": {
+        "municipalityReference": "https://www.lanus.gob.ar/municipiodelanus",
+        "osmPoint": {
+          "lon": -58.4259549,
+          "lat": -34.6956649
+        },
+        "osmPlace": "quarter",
+        "parentBoundaryRelation": "r2546263",
+        "boundaryCaptureSha256": "1c1dddde6d38956dc1a2de3dffa1398dbc1c07d6b826bb3bcab621cb4be452af",
+        "parentUtaCode": "064340434010003",
+        "pointWithinParentBoundary": true,
+        "municipalName": "Villa Caraza",
+        "review": "PILOT_MANUAL_SOURCE_AND_GEOMETRY"
+      }
+    },
+    {
+      "name": "Villa Diamante",
+      "province": "Buenos Aires",
+      "department": "Lanús",
+      "locality": "LANUS OESTE",
+      "parentUtaCode": "064340434010003",
+      "source": "OSM",
+      "objectType": "NODE",
+      "externalId": "198434054",
+      "datasetVersion": "sha256:b94b4cc37b56d9babc7a692b102ce0f290648036ea808f1cfb6a6d942e424a2e",
+      "sourceReference": "https://www.openstreetmap.org/node/198434054",
+      "license": "ODbL-1.0",
+      "evidence": {
+        "municipalityReference": "https://www.lanus.gob.ar/municipiodelanus",
+        "osmPoint": {
+          "lon": -58.4259827,
+          "lat": -34.6815323
+        },
+        "osmPlace": "quarter",
+        "parentBoundaryRelation": "r2546263",
+        "boundaryCaptureSha256": "1c1dddde6d38956dc1a2de3dffa1398dbc1c07d6b826bb3bcab621cb4be452af",
+        "parentUtaCode": "064340434010003",
+        "pointWithinParentBoundary": true,
+        "municipalName": "Villa Diamante",
+        "review": "PILOT_MANUAL_SOURCE_AND_GEOMETRY"
+      }
+    },
+    {
+      "name": "Villa Independencia",
+      "province": "Buenos Aires",
+      "department": "Lanús",
+      "locality": "MONTE CHINGOLO",
+      "parentUtaCode": "064340434010004",
+      "source": "OSM",
+      "objectType": "NODE",
+      "externalId": "2825519202",
+      "datasetVersion": "sha256:b94b4cc37b56d9babc7a692b102ce0f290648036ea808f1cfb6a6d942e424a2e",
+      "sourceReference": "https://www.openstreetmap.org/node/2825519202",
+      "license": "ODbL-1.0",
+      "evidence": {
+        "municipalityReference": "https://www.lanus.gob.ar/municipiodelanus",
+        "osmPoint": {
+          "lon": -58.3666505,
+          "lat": -34.7394949
+        },
+        "osmPlace": "quarter",
+        "parentBoundaryRelation": "r2545607",
+        "boundaryCaptureSha256": "1c1dddde6d38956dc1a2de3dffa1398dbc1c07d6b826bb3bcab621cb4be452af",
+        "parentUtaCode": "064340434010004",
+        "pointWithinParentBoundary": true,
+        "municipalName": "Villa Independencia",
+        "review": "PILOT_MANUAL_SOURCE_AND_GEOMETRY"
+      }
+    },
+    {
+      "name": "Las Tunas",
+      "province": "Buenos Aires",
+      "department": "Tigre",
+      "locality": "GENERAL PACHECO",
+      "parentUtaCode": "068050805010006",
+      "source": "OSM",
+      "objectType": "NODE",
+      "externalId": "8893834912",
+      "datasetVersion": "sha256:b94b4cc37b56d9babc7a692b102ce0f290648036ea808f1cfb6a6d942e424a2e",
+      "sourceReference": "https://www.openstreetmap.org/node/8893834912",
+      "license": "ODbL-1.0",
+      "evidence": {
+        "municipalityReference": "https://www.tigre.gob.ar/novedades/detalle/3075",
+        "osmPoint": {
+          "lon": -58.6690658,
+          "lat": -34.4417558
+        },
+        "osmPlace": "quarter",
+        "parentBoundaryRelation": "r1943943",
+        "boundaryCaptureSha256": "1c1dddde6d38956dc1a2de3dffa1398dbc1c07d6b826bb3bcab621cb4be452af",
+        "parentUtaCode": "068050805010006",
+        "pointWithinParentBoundary": true,
+        "municipalName": "Las Tunas",
+        "review": "PILOT_MANUAL_SOURCE_AND_GEOMETRY"
+      }
+    }
+  ]
+}

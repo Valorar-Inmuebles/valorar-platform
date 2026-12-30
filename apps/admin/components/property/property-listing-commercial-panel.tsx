@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition, type FormEvent } from "react";
+import { useEffect, useRef, useState, useTransition, type FormEvent } from "react";
 
 import { Button } from "@repo/ui/button";
 
@@ -8,12 +8,9 @@ import {
   ErrorMessage,
   FormField,
   HelperText,
-  Label,
 } from "@repo/ui/form-field";
 
-import { CurrencyInput } from "@repo/ui/currency-input";
 
-import { Select } from "@repo/ui/select";
 
 import {
   SidePanel,
@@ -28,18 +25,14 @@ import { ConfirmModal } from "@repo/ui/modal";
 
 import { useToast } from "@repo/ui/toast";
 
-import { PropertyListingStatusBadge } from "@/components/property/property-listing-status-badge";
 
 import { PropertyPriceForm } from "@/components/property/property-price-form";
 
 import { PublicationChecklistError } from "@/components/property/publication-checklist-error";
 
 import type { PublicationCheckKey } from "@repo/property-rules";
-import {
-  listingActivationChecklist,
-  listingPublicationAction,
-  type ListingActivationFacts,
-} from "@/lib/property/listing-activation";
+import { type ListingActivationFacts } from "@/lib/property/listing-activation";
+import { evaluateListingPublishability } from "@repo/property-rules";
 import { formatPublicationChecklistMessage } from "@/lib/property/publication-checklist-error";
 import {
   deletePriceCommercializationClient,
@@ -52,12 +45,15 @@ import type { AdminPropertyListing } from "@/lib/api/types/property-listing";
 import type { AdminPropertyPrice } from "@/lib/api/types/property-price";
 
 import {
-  CURRENCY_OPTIONS,
   getListingStatusOptions,
   getListingTypeLabel,
 } from "@/lib/format/listing-labels";
 
 import { formatPrice } from "@/lib/format/price";
+import { priceToFormValues } from "@/lib/property/price-form";
+import { PropertyCommercialFields, PropertyCommercialPriceRow } from "./property-commercial-fields";
+import { availablePriceCurrencies } from "@/lib/property/price-currencies";
+import { useFieldValidation } from "@/lib/ui/field-validation";
 
 import {
   canDeletePrice,
@@ -67,7 +63,7 @@ import {
 import {
   formValuesToUpdatePayload,
   listingToFormValues,
-  validateListingEditValues,
+  validateListingFields,
 } from "@/lib/property/listing-form";
 
 import type { PropertyListingFormValues } from "@/lib/api/types/property-listing";
@@ -84,7 +80,6 @@ type DeleteTarget = {
 
 export type PropertyListingCommercialPanelProps = {
   activationFacts: ListingActivationFacts;
-  initialStatus?: "ACTIVE" | "PAUSED";
   open: boolean;
 
   onClose: () => void;
@@ -134,7 +129,6 @@ export function PropertyListingCommercialPanel({
 
   prices,
   activationFacts,
-  initialStatus,
   onListingSaved,
 
   onPricesUpdated,
@@ -145,7 +139,7 @@ export function PropertyListingCommercialPanel({
 
   const [values, setValues] = useState<PropertyListingFormValues>(() => ({
     ...listingToFormValues(listing),
-    status: initialStatus ?? listing.status,
+    status: listing.status,
   }));
 
   const [selectedPrimaryId, setSelectedPrimaryId] = useState<string | null>(
@@ -168,42 +162,57 @@ export function PropertyListingCommercialPanel({
     missing: PublicationCheckKey[];
   } | null>(null);
 
-  const [pendingPriceId, setPendingPriceId] = useState<string | null>(null);
 
   const [isPending, startTransition] = useTransition();
+  const formRef = useRef<HTMLFormElement>(null);
+  const validation = useFieldValidation(() => validateListingFields(values, false));
+  const resetValidation = validation.reset;
 
   useEffect(() => {
     if (!open) return;
 
     setValues({
       ...listingToFormValues(listing),
-      status: initialStatus ?? listing.status,
+      status: listing.status,
     });
     setSelectedPrimaryId(prices.find((price) => price.isPrimary)?.id ?? null);
 
     setError(null);
+    resetValidation();
 
     setChecklistError(null);
 
     setPricePanelMode(null);
 
     setEditingPrice(null);
-  }, [open, listing, prices, initialStatus]);
+  }, [open, listing, prices, resetValidation]);
 
-  const activating = values.status === "ACTIVE" && listing.status !== "ACTIVE";
-  const activationChecklist = listingActivationChecklist(
-    activationFacts,
-    prices,
-    selectedPrimaryId,
-  );
-  const activationBlocked = activating && !activationChecklist.isPublishable;
+  const activationChecklist = evaluateListingPublishability({
+    ...activationFacts,
+    listingStatus: listing.status,
+    publicationEnabled: true,
+    hasPrimaryPrice: selectedPrimaryId != null && prices.some(price => price.id === selectedPrimaryId),
+  });
+  const publicationBlocked = !activationChecklist.isPublishable;
+  const canPublishStatus = ["ACTIVE", "RESERVED", "CLOSED"].includes(listing.status);
+  const statusUnsubmitted = values.status !== listing.status;
 
-  const updateField = <K extends keyof PropertyListingFormValues>(
-    key: K,
-
-    value: PropertyListingFormValues[K],
-  ) => {
-    setValues((current) => ({ ...current, [key]: value }));
+  const handlePublication = () => {
+    setError(null);
+    setChecklistError(null);
+    startTransition(async () => {
+      const result = await updateListingCommercializationClient(propertyId, listing.id,
+        { publicationEnabled: !listing.publicationEnabled }, propertySlug);
+      if (!result.ok) {
+        if (result.code === "PUBLICATION_CHECKLIST_INCOMPLETE" && result.missing) {
+          setChecklistError({ message: result.error, missing: result.missing });
+        } else setError(result.error);
+        toast.error(result.error);
+        return;
+      }
+      toast.success(result.listing.publicationEnabled ? "Operación publicada." : "Publicación retirada.");
+      onListingSaved(result.listing, result.publishability);
+    });
   };
 
   const closePricePanel = () => {
@@ -225,7 +234,6 @@ export function PropertyListingCommercialPanel({
   const handleDeletePrice = () => {
     if (!deleteTarget) return;
 
-    setPendingPriceId(deleteTarget.price.id);
 
     startTransition(async () => {
       const result = await deletePriceCommercializationClient(
@@ -238,7 +246,6 @@ export function PropertyListingCommercialPanel({
         propertySlug,
       );
 
-      setPendingPriceId(null);
 
       setDeleteTarget(null);
 
@@ -277,14 +284,7 @@ export function PropertyListingCommercialPanel({
 
     setChecklistError(null);
 
-    if (activationBlocked) return;
-
-    const validationError = validateListingEditValues(values);
-    if (validationError) {
-      setError(validationError);
-
-      return;
-    }
+    if (!validation.check(formRef.current)) return;
 
     startTransition(async () => {
       const currentPrimaryId =
@@ -374,202 +374,30 @@ export function PropertyListingCommercialPanel({
         </SidePanelHeader>
 
         <SidePanelContent>
-          <form
-            id="listing-commercial-form"
-            onSubmit={handleSave}
-            className="space-y-6"
-          >
-            <FormField>
-              <Label>Operación</Label>
-
-              <p className="text-sm font-medium text-foreground">
-                {getListingTypeLabel(listing.listingType)}
-              </p>
-            </FormField>
-
-            <FormField>
-              <div className="mb-2 flex items-center justify-between gap-2">
-                <Label required>Estado</Label>
-
-                <PropertyListingStatusBadge
-                  status={listing.status}
-                  listingType={listing.listingType}
-                />
-              </div>
-
-              <Select
-                value={values.status || undefined}
-                onChange={(value) =>
-                  updateField(
-                    "status",
-
-                    value as PropertyListingFormValues["status"],
-                  )
-                }
-                disabled={isPending}
-                options={statusOptions}
-              />
-
-              <HelperText>
-                Activar requiere propiedad activa, portada e imagen, y precio
-                principal.
-              </HelperText>
-              {activationBlocked ? (
-                <PublicationChecklistError
-                  message={formatPublicationChecklistMessage(
-                    activationChecklist.missing,
-                  )}
-                  missing={activationChecklist.missing}
-                  propertyId={propertyId}
-                  listingId={listing.id}
-                />
-              ) : activating ? (
-                <HelperText>
-                  La operación cumple los requisitos para publicar.
-                </HelperText>
-              ) : null}
-            </FormField>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <FormField>
-                <Label>Expensas</Label>
-
-                <CurrencyInput
-                  value={values.expensesAmount}
-                  onChange={(value) => updateField("expensesAmount", value)}
-                  disabled={isPending}
-                />
-              </FormField>
-
-              <FormField>
-                <Label>Moneda expensas</Label>
-
-                <Select
-                  value={values.expensesCurrency || undefined}
-                  onChange={(value) =>
-                    updateField(
-                      "expensesCurrency",
-
-                      value as PropertyListingFormValues["expensesCurrency"],
-                    )
-                  }
-                  placeholder="Seleccionar moneda"
-                  disabled={isPending}
-                  options={[...CURRENCY_OPTIONS]}
-                />
-              </FormField>
-            </div>
-
-            <FormField>
-              <label className="flex items-center gap-2 text-sm text-foreground">
-                <input
-                  type="checkbox"
-                  checked={values.isFeatured}
-                  onChange={(event) =>
-                    updateField("isFeatured", event.target.checked)
-                  }
-                  disabled={isPending}
-                  className="size-4 rounded border-border"
-                />
-                Publicación destacada
-              </label>
-            </FormField>
-
-            <div className="border-t border-border pt-6">
-              <div className="mb-4 flex items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold uppercase tracking-wide text-muted">
-                  Precios
-                </h3>
-
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  disabled={isPending}
-                  onClick={() => {
-                    setEditingPrice(null);
-
-                    setPricePanelMode("create");
-                  }}
-                >
-                  Agregar precio
+            <PropertyCommercialFields formRef={formRef} errors={validation.errors} formId="listing-commercial-form" onSubmit={handleSave}
+              values={values} onChange={changes => setValues(current => ({ ...current, ...changes }))}
+              typeLocked disabled={isPending} statusOptions={statusOptions}
+              statusExtra={listing.status === "PAUSED" ? <HelperText>Estado histórico de origen ambiguo. Seleccioná expresamente la situación comercial actual.</HelperText> : null}
+              publicationControls={<FormField><p className="text-sm font-medium">Publicación web</p>
+                <p className="mt-1 text-sm text-muted">{listing.publicationEnabled ? "Publicación habilitada" : "Sin publicar"} · {activationFacts.propertyIsActive && listing.publicationEnabled && !publicationBlocked ? "Visible en web" : "No visible en web"}</p>
+                <Button type="button" size="sm" variant="secondary" className="mt-3" disabled={isPending || statusUnsubmitted || (!listing.publicationEnabled && (!canPublishStatus || publicationBlocked))} onClick={handlePublication}>
+                  {listing.publicationEnabled ? "Retirar publicación" : "Publicar"}
                 </Button>
-              </div>
-
-              {prices.length === 0 ? (
-                <p className="rounded-lg border border-dashed border-border px-4 py-3 text-sm text-muted">
-                  Agregá al menos un precio para poder activar esta operación.
-                </p>
-              ) : (
-                <ul className="space-y-3">
-                  {prices.map((price) => {
-                    const isSelected = selectedPrimaryId === price.id;
-
-                    const rowPending = isPending && pendingPriceId === price.id;
-
-                    return (
-                      <li
-                        key={price.id}
-                        className="rounded-lg border border-border bg-zinc-50/50 p-4"
-                      >
-                        <div className="flex flex-wrap items-start justify-between gap-3">
-                          <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-3">
-                            <input
-                              type="radio"
-                              name={`primary-${listing.id}`}
-                              checked={isSelected}
-                              onChange={() => setSelectedPrimaryId(price.id)}
-                              disabled={isPending}
-                              className="mt-1 size-4 shrink-0"
-                            />
-
-                            <span>
-                              <span className="block text-base font-semibold text-foreground">
-                                {formatPrice(price.amount, price.currency)}
-                              </span>
-
-                              <span className="text-xs text-muted">
-                                {price.currency}
-
-                                {price.label ? ` · ${price.label}` : ""}
-
-                                {isSelected ? " · Principal" : ""}
-                              </span>
-                            </span>
-                          </label>
-
-                          <div className="flex flex-wrap gap-2">
-                            <Button
-                              type="button"
-                              variant="secondary"
-                              size="sm"
-                              disabled={rowPending}
-                              onClick={() => {
-                                setEditingPrice(price);
-
-                                setPricePanelMode("edit");
-                              }}
-                            >
-                              Editar
-                            </Button>
-
-                            <Button
-                              type="button"
-                              variant="outline-secondary"
-                              size="sm"
-                              disabled={rowPending}
-                              onClick={() => openDeleteModal(price)}
-                            >
-                              Eliminar
-                            </Button>
-                          </div>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </div>
+                {statusUnsubmitted && <HelperText>Guardá el nuevo estado comercial antes de decidir la publicación.</HelperText>}
+                {!listing.publicationEnabled && !canPublishStatus && <HelperText>Elegí Disponible, Reservado o Cerrado y guardá antes de publicar.</HelperText>}
+                {!listing.publicationEnabled && publicationBlocked && canPublishStatus && <PublicationChecklistError message={formatPublicationChecklistMessage(activationChecklist.missing)} missing={activationChecklist.missing} propertyId={propertyId} listingId={listing.id} />}
+              </FormField>}
+              canAddPrice={availablePriceCurrencies(prices).length > 0}
+              onAddPrice={() => { setEditingPrice(null); setPricePanelMode("create"); }}
+              prices={prices.length === 0 ? <p className="rounded-lg border border-dashed border-border px-4 py-3 text-sm text-muted">
+                Si está Disponible, agregá un precio principal antes de publicarla. Reservada o Cerrada pueden publicarse sin precio.
+              </p> : <div className="space-y-3">{prices.map((price, index) => (
+                <PropertyCommercialPriceRow key={price.id} index={index} price={priceToFormValues(price)} persisted
+                  isPrimary={selectedPrimaryId === price.id} currencyOptions={availablePriceCurrencies(prices)}
+                  disabled={isPending} onSelectPrimary={() => setSelectedPrimaryId(price.id)} onChange={() => {}}
+                  onEdit={() => { setEditingPrice(price); setPricePanelMode("edit"); }}
+                  onRemove={() => openDeleteModal(price)} />
+              ))}</div>} />
 
             {checklistError ? (
               <FormField state="error">
@@ -585,7 +413,6 @@ export function PropertyListingCommercialPanel({
                 <ErrorMessage>{error}</ErrorMessage>
               </FormField>
             ) : null}
-          </form>
         </SidePanelContent>
 
         <SidePanelFooter>
@@ -602,11 +429,8 @@ export function PropertyListingCommercialPanel({
             type="submit"
             form="listing-commercial-form"
             loading={isPending}
-            disabled={activationBlocked}
           >
-            {initialStatus && values.status === initialStatus
-              ? (listingPublicationAction(listing.status)?.label ?? "Guardar")
-              : "Guardar"}
+            Guardar
           </Button>
         </SidePanelFooter>
       </SidePanel>
@@ -636,7 +460,8 @@ export function PropertyListingCommercialPanel({
               propertySlug={propertySlug}
               mode={pricePanelMode}
               price={editingPrice ?? undefined}
-              isFirstPrice={prices.length === 0}
+               isFirstPrice={prices.length === 0}
+               availableCurrencies={availablePriceCurrencies(prices)}
               onSuccess={handlePriceFormSuccess}
               onCancel={closePricePanel}
             />
@@ -669,7 +494,7 @@ export function PropertyListingCommercialPanel({
         }
         confirmLabel="Eliminar"
         cancelLabel="Cancelar"
-        loading={isPending && pendingPriceId === deleteTarget?.price.id}
+        loading={isPending}
       />
     </>
   );

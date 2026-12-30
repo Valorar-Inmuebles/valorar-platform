@@ -52,8 +52,8 @@ export function DashboardAttentionAlertsPanel({
   const visibleAlerts = ALERT_ITEMS.filter((item) => alerts[item.key] > 0);
 
   return (
-    <Card className="flex h-full min-h-[22rem] flex-col border-border bg-surface shadow-sm ring-1 ring-black/[0.03]">
-      <CardHeader className="flex-col items-start gap-1 border-border px-5 py-4">
+    <Card className="admin-v2-panel flex h-full min-h-[22rem] flex-col border-0 ring-0">
+      <CardHeader className="flex-col items-start gap-1 border-border px-4 py-4">
         <CardTitle className="text-sm text-foreground">
           Requieren atención
         </CardTitle>
@@ -64,7 +64,7 @@ export function DashboardAttentionAlertsPanel({
 
       <CardContent className="flex flex-1 flex-col px-0 py-0">
         {visibleAlerts.length === 0 ? (
-          <p className="m-5 rounded-lg bg-emerald-50/60 px-4 py-3.5 text-sm text-emerald-800 ring-1 ring-emerald-200/70">
+          <p className="m-4 rounded-lg bg-emerald-50/60 px-4 py-3 text-xs text-emerald-800">
             Todo en orden. No hay alertas pendientes.
           </p>
         ) : (
@@ -74,14 +74,14 @@ export function DashboardAttentionAlertsPanel({
                 <Link
                   href={buildAttentionListHref(item.attentionFilter)}
                   className={cn(
-                    "flex items-center justify-between gap-3 px-5 py-3.5 text-sm transition",
+                    "flex items-center justify-between gap-3 px-4 py-3 text-xs transition",
                     "hover:bg-surface-alt",
                   )}
                 >
                   <span className="flex min-w-0 items-center gap-2.5 text-foreground">
                     <span
                       aria-hidden
-                      className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-600 ring-1 ring-amber-200/70"
+                      className="flex size-7 shrink-0 items-center justify-center rounded-md bg-amber-50 text-amber-600"
                     >
                       <IconAlertTriangle className="size-[1.05rem]" />
                     </span>

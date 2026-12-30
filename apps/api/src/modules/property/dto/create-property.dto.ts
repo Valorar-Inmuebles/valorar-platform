@@ -1,9 +1,15 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  INTERNAL_CODE_PATTERN,
+  normalizeInternalCode,
+} from '@repo/shared-types/internal-code';
+import { Transform } from 'class-transformer';
+import {
   PropertyBrightness,
   PropertyCondition,
   PropertyLayout,
   PropertyType,
+  PropertyAreaUnit,
   Orientation,
   GeocodeSource,
   GeocodeAccuracy,
@@ -51,12 +57,27 @@ export class CreatePropertyDto {
 
   @ApiPropertyOptional({ description: 'Internal CRM code' })
   @IsOptional()
+  @ValidateIf((_dto, value: unknown) => value !== '')
   @IsString()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? normalizeInternalCode(value) : value,
+  )
+  @Matches(INTERNAL_CODE_PATTERN, {
+    message:
+      'internalCode only accepts A-Z, 0-9, hyphen, period and underscore; no spaces or accents',
+  })
   internalCode?: string;
 
   @ApiProperty({ enum: PropertyType })
   @IsEnum(PropertyType)
   propertyType: PropertyType;
+
+  @ApiPropertyOptional({
+    description: 'Optional subtype compatible with the property type',
+  })
+  @IsOptional()
+  @IsString()
+  subtypeId?: string | null;
 
   @ApiPropertyOptional({ enum: PropertyCondition })
   @IsOptional()
@@ -113,6 +134,11 @@ export class CreatePropertyDto {
   @IsString()
   provinceId?: string;
 
+  @ApiPropertyOptional({ description: 'Accredited V2 department ID' })
+  @IsOptional()
+  @IsString()
+  departmentId?: string;
+
   @ApiPropertyOptional({ description: 'Geo catalog locality ID' })
   @IsOptional()
   @IsString()
@@ -124,6 +150,11 @@ export class CreatePropertyDto {
   @IsOptional()
   @IsString()
   neighborhoodId?: string;
+
+  @ApiPropertyOptional({ description: 'Optional V2 subneighborhood ID' })
+  @IsOptional()
+  @IsString()
+  subNeighborhoodId?: string;
 
   @ApiPropertyOptional({ description: 'Province or state name' })
   @IsOptional()
@@ -195,15 +226,42 @@ export class CreatePropertyDto {
 
   @ApiPropertyOptional()
   @IsOptional()
-  @IsNumber()
+  @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
-  totalArea?: number;
+  totalArea?: number | null;
+
+  @ApiPropertyOptional({
+    enum: PropertyAreaUnit,
+    nullable: true,
+    description:
+      'Unit used when explicitly capturing totalArea; null on unclassified historical records.',
+  })
+  @IsOptional()
+  @IsEnum(PropertyAreaUnit)
+  totalAreaUnit?: PropertyAreaUnit | null;
+
+  @ApiPropertyOptional({
+    type: String,
+    description:
+      'FIELD only. Exact hectares (up to six decimals); alternative to totalArea in m². 1 ha = 10,000 m².',
+  })
+  @IsOptional()
+  @IsString()
+  @Matches(/^(?:\d{1,8})(?:\.\d{1,6})?$/)
+  totalAreaHa?: string | null;
 
   @ApiPropertyOptional()
   @IsOptional()
   @IsNumber()
   @Min(0)
   coveredArea?: number;
+
+  @ApiPropertyOptional({ nullable: true, minimum: 0, maximum: 99999999.99 })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(99999999.99)
+  semiCoveredArea?: number | null;
 
   @ApiPropertyOptional()
   @IsOptional()
@@ -252,6 +310,19 @@ export class CreatePropertyDto {
   @IsInt()
   @Min(0)
   parkingSpaces?: number;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    minimum: 1,
+    maximum: 999,
+    description:
+      'Levels of this property, not the postal floor or building floors.',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(999)
+  propertyPlantCount?: number | null;
 
   @ApiPropertyOptional({ minimum: 1800, maximum: 2100 })
   @IsOptional()

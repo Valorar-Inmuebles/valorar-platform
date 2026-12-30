@@ -370,7 +370,7 @@ export function RentalContractForm({
                   }}
                 />
                 {propertyOpen && editable ? (
-                  <div className="absolute z-30 mt-1 max-h-72 w-full overflow-y-auto rounded-xl border border-zinc-200 bg-white p-1 shadow-xl">
+                   <div className="admin-v2-options absolute z-30 mt-1 max-h-72 w-full overflow-y-auto rounded-xl border border-zinc-200 bg-white p-1 shadow-xl">
                     <button
                       type="button"
                       onClick={() => selectProperty(null)}

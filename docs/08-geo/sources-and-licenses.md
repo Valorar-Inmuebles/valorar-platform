@@ -1,0 +1,13 @@
+# Fuentes geográficas y licencias
+
+Referencia central para los selectores de ubicación V2 y la presentación de sus datos. Las zonas comerciales CABA son denominaciones urbanas, **no barrios oficiales adicionales ni límites legales**. No proceden de OpenStreetMap ni de Argenprop.
+
+| Datos usados | Fuente y atribución | Condición de reutilización |
+| --- | --- | --- |
+| Provincias, departamentos y comunas | [Servicio Georef — argentina.gob.ar/georef](https://www.argentina.gob.ar/georef/condiciones-de-uso-y-licencia) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.es); atribuir el Servicio Georef e indicar modificaciones al redistribuir. |
+| Barrios oficiales CABA y límites de referencia | [Gobierno de la Ciudad de Buenos Aires — Barrios](https://data.buenosaires.gob.ar/dataset/barrios) | [CC BY 2.5 Argentina](https://creativecommons.org/licenses/by/2.5/ar/); atribuir GCBA. |
+| Denominaciones comerciales de Palermo y Belgrano | [Turismo GCBA: Palermos](https://turismo.buenosaires.gob.ar/es/article/la-creatividad-porte%C3%B1a-en-los-infinitos-%E2%80%9Cpalermos%E2%80%9D), [GCBA: Belgrano](https://buenosaires.gob.ar/relaciones-federales-y-vinculacion-interjurisdiccional/conociendo-ba-autoguiado/belgrano), [GCBA: Barrio Chino](https://buenosaires.gob.ar/gcaba_historico/barrio-chino-0) | [Términos del GCBA](https://buenosaires.gob.ar/inicio/terminos-y-condiciones) cubren sus sitios y Turismo con [CC BY 2.5 Argentina](https://creativecommons.org/licenses/by/2.5/ar/); atribuir «Gobierno de la Ciudad de Buenos Aires» y enlazar fuente/licencia. El lote `MANUAL_GCBA` usa claves internas Valorar, no IDs GCBA. |
+| Localidades de todo el país, incluidos los 48 barrios CABA UTA V2 | [Unidades Territoriales de la República Argentina, Secretaría de Obras Públicas](https://unidades-territoriales.obraspublicas.gob.ar/localities) | El XLSX utilizado no incluye licencia explícita; los términos generales del portal nacional indican CC BY 4.0 salvo excepción. **No redistribuir el dump UTA sin acreditar que el recurso no tiene una excepción.** |
+| Tiles y mapa | OpenStreetMap / Leaflet | Atribución del mapa existente, independiente de estas denominaciones. No se usaron datos OSM para este lote. |
+
+Los formularios de Property y Development presentan **una sola referencia de atribución bajo el bloque geográfico**, enlazando a fuente y licencia; no se repite en cada selector. El uso de nombres de zonas en vistas públicas requiere la misma atribución GCBA visible en una ubicación central de la Web. Las referencias internas del lote y su evidencia están en `geo-08b-caba-report.md`; la investigación OSM retenida y sus restricciones están en `geo-07c2-source-licensing.md`.

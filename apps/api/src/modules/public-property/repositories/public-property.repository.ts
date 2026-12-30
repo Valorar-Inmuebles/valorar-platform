@@ -55,7 +55,10 @@ export const publicListInclude = {
     take: 1,
   },
   listings: {
-    where: { status: { in: PUBLIC_WEB_LISTING_STATUSES } },
+    where: {
+      status: { in: PUBLIC_WEB_LISTING_STATUSES },
+      publicationEnabled: true,
+    },
     include: publishableListingInclude,
   },
 } satisfies Prisma.PropertyInclude;
@@ -70,7 +73,10 @@ export const publicDetailInclude = {
     ],
   },
   listings: {
-    where: { status: { in: PUBLIC_WEB_LISTING_STATUSES } },
+    where: {
+      status: { in: PUBLIC_WEB_LISTING_STATUSES },
+      publicationEnabled: true,
+    },
     include: publishableListingInclude,
   },
   featureAssignments: {
@@ -143,6 +149,7 @@ export class PublicPropertyRepository {
       where: {
         tenantId,
         status: PropertyListingStatus.ACTIVE,
+        publicationEnabled: true,
         isFeatured: true,
         prices: { some: { isPrimary: true, tenantId } },
         property: {
@@ -238,6 +245,7 @@ export class PublicPropertyRepository {
       return {
         tenantId,
         status: { in: PUBLIC_WEB_LISTING_STATUSES },
+        publicationEnabled: true,
         ...listingTypeFilter,
         ...featuredFilter,
         prices: { some: priceFilter },
@@ -246,6 +254,7 @@ export class PublicPropertyRepository {
 
     return {
       tenantId,
+      publicationEnabled: true,
       ...listingTypeFilter,
       ...featuredFilter,
       OR: [

@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { SystemIcon } from "@repo/icons";
 import { Input, type InputProps } from "./input";
 import { Button } from "./button";
+import { Tooltip } from "./tooltip";
 
 export function CopyInput({
   value,
@@ -14,6 +15,13 @@ export function CopyInput({
   copyLabel: string;
 }) {
   const [feedback, setFeedback] = useState("");
+  const feedbackTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (feedbackTimeout.current) clearTimeout(feedbackTimeout.current); }, []);
+  const showFeedback = (message: string) => {
+    if (feedbackTimeout.current) clearTimeout(feedbackTimeout.current);
+    setFeedback(message);
+    feedbackTimeout.current = setTimeout(() => setFeedback(""), 2500);
+  };
   return (
     <div className="space-y-1">
       <Input
@@ -21,28 +29,24 @@ export function CopyInput({
         value={value}
         className={`pr-12 ${props.className ?? ""}`}
         rightIcon={
-          <Button
+          <Tooltip content={copyLabel}><Button
             type="button"
             variant="ghost"
             size="sm"
-            className="pointer-events-auto w-6 px-0"
+            className="pointer-events-auto size-8 p-0"
             aria-label={copyLabel}
-            title={copyLabel}
             disabled={props.disabled || !value}
             onClick={async () => {
-              setFeedback("");
               try {
                 await navigator.clipboard.writeText(value);
-                setFeedback("Copiado al portapapeles.");
+                showFeedback("Copiado al portapapeles.");
               } catch {
-                setFeedback(
-                  "No se pudo copiar. Seleccioná el texto y copialo manualmente.",
-                );
+                showFeedback("No se pudo copiar. Seleccioná el texto y copialo manualmente.");
               }
             }}
           >
-            <SystemIcon name="copy" className="size-3.5" />
-          </Button>
+            <SystemIcon name="copy" className="size-4" />
+          </Button></Tooltip>
         }
       />
       <p role="status" aria-live="polite" className="text-xs text-muted">

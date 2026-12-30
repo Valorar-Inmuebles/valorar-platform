@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Tooltip } from "@repo/ui/tooltip";
 import { usePathname, useRouter } from "next/navigation";
 import { useToast } from "@repo/ui/toast";
 import { NavIcon } from "@/components/layout/icons";
@@ -17,25 +18,16 @@ import {
 } from "@/components/layout/nav-config";
 import { useSidebar } from "@/components/layout/sidebar-context";
 import { TenantSwitcher } from "@/components/layout/tenant-switcher";
+import { UserAvatar } from "@/components/user/user-avatar";
 import { cn } from "@/lib/cn";
 import type { PlatformTenantOption } from "@/lib/api/types/platform-tenant";
 import type { AuthUser } from "@/lib/auth/types";
 
 const itemBase =
-  "relative flex w-full items-center gap-2 rounded-md text-[13px] font-medium outline-none transition-colors duration-100 focus-visible:ring-2 focus-visible:ring-white/20";
+  "admin-v2-nav-item relative flex h-8 w-full items-center gap-2 overflow-hidden rounded-md px-2 text-xs font-normal text-sidebar-foreground outline-none transition-colors duration-150";
 
-const stateActive = "bg-sidebar-accent text-sidebar-foreground";
-const stateIdle =
-  "text-sidebar-muted hover:bg-sidebar-accent hover:text-sidebar-foreground";
-
-function ActiveBar() {
-  return (
-    <span
-      className="absolute left-0 top-1/2 h-5 w-0.5 -translate-y-1/2 rounded-r-full bg-brand-orange"
-      aria-hidden
-    />
-  );
-}
+const stateActive = "bg-sidebar-accent text-sidebar-foreground font-medium";
+const stateIdle = "hover:bg-sidebar-accent hover:text-sidebar-foreground";
 
 function NavLinkRow({
   item,
@@ -54,16 +46,14 @@ function NavLinkRow({
         <button
           type="button"
           onClick={onSignOut}
-          className={cn(
-            itemBase,
-            "h-8 cursor-pointer px-2",
-            stateIdle,
-          )}
+          className={cn(itemBase, "cursor-pointer", stateIdle)}
         >
-          <span className="flex size-[18px] shrink-0 items-center justify-center text-sidebar-muted">
-            <NavIcon id={item.iconId} className="size-[1.05rem]" />
+          <span className="flex size-4 shrink-0 items-center justify-center text-sidebar-muted">
+            <NavIcon id={item.iconId} className="size-4" />
           </span>
-          <span className="min-w-0 flex-1 truncate text-left">{item.label}</span>
+          <span className="min-w-0 flex-1 truncate text-left">
+            {item.label}
+          </span>
         </button>
       </li>
     );
@@ -76,17 +66,18 @@ function NavLinkRow({
     <li>
       <Link
         href={item.href}
+        prefetch={item.id === "platform-real-estate-catalog" ? false : undefined}
         onClick={onNavigate}
-        className={cn(itemBase, "h-8 px-2", active ? stateActive : stateIdle)}
+        aria-current={active ? "page" : undefined}
+        className={cn(itemBase, active ? stateActive : stateIdle)}
       >
-        {active && <ActiveBar />}
         <span
           className={cn(
-            "flex size-[18px] shrink-0 items-center justify-center",
+            "flex size-4 shrink-0 items-center justify-center",
             active ? "text-sidebar-foreground" : "text-sidebar-muted",
           )}
         >
-          <NavIcon id={item.iconId} className="size-[1.05rem]" />
+          <NavIcon id={item.iconId} className="size-4" />
         </span>
         <span className="min-w-0 flex-1 truncate">{item.label}</span>
       </Link>
@@ -108,7 +99,7 @@ function CollapsedItem({
   const active = item.href ? matchNavPath(pathname, item.href) : false;
 
   const cls = cn(
-    "flex size-8 items-center justify-center rounded-md outline-none transition-colors duration-100 focus-visible:ring-2 focus-visible:ring-white/20",
+    "admin-v2-nav-item flex size-8 items-center justify-center rounded-md outline-none transition-colors duration-150",
     active
       ? "bg-sidebar-accent text-sidebar-foreground"
       : "text-sidebar-muted hover:bg-sidebar-accent hover:text-sidebar-foreground",
@@ -117,15 +108,14 @@ function CollapsedItem({
   if (item.action === "sign-out") {
     return (
       <li>
-        <button
+        <Tooltip content={item.label}><button
           type="button"
           onClick={onSignOut}
           className={cls}
-          title={item.label}
           aria-label={item.label}
         >
-          <NavIcon id={item.iconId} className="size-[1.05rem]" />
-        </button>
+          <NavIcon id={item.iconId} className="size-4" />
+        </button></Tooltip>
       </li>
     );
   }
@@ -134,15 +124,16 @@ function CollapsedItem({
 
   return (
     <li>
-      <Link
+      <Tooltip content={item.label}><Link
         href={item.href}
+        prefetch={item.id === "platform-real-estate-catalog" ? false : undefined}
         onClick={onNavigate}
         className={cls}
-        title={item.label}
+        aria-current={active ? "page" : undefined}
         aria-label={item.label}
       >
-        <NavIcon id={item.iconId} className="size-[1.05rem]" />
-      </Link>
+        <NavIcon id={item.iconId} className="size-4" />
+      </Link></Tooltip>
     </li>
   );
 }
@@ -192,32 +183,31 @@ export function MainSidebar({
         <button
           type="button"
           aria-label="Cerrar menú"
-          className="fixed inset-0 z-40 bg-brand-green/40 backdrop-blur-[1px] lg:hidden"
+          className="fixed inset-0 z-40 bg-black/40 md:hidden"
           onClick={closeMobile}
         />
       )}
 
       <aside
+        data-collapsed={isCollapsed}
         className={cn(
-          "flex h-screen shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-[width,transform] duration-200 ease-out",
-          isCollapsed ? "w-14" : "w-[220px]",
-          "max-lg:fixed max-lg:inset-y-0 max-lg:left-0 max-lg:z-50 max-lg:shadow-xl",
-          mobileOpen ? "max-lg:translate-x-0" : "max-lg:-translate-x-full",
-          "lg:sticky lg:top-0 lg:translate-x-0",
+          "admin-v2-sidebar flex h-screen shrink-0 flex-col border-r border-sidebar-border transition-[width,transform] duration-200 ease-out",
+          "max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-50 max-md:shadow-xl",
+          mobileOpen ? "max-md:translate-x-0" : "max-md:-translate-x-full",
+          "md:sticky md:top-0 md:translate-x-0",
         )}
       >
         <div
           className={cn(
-            "flex h-header shrink-0 flex-col justify-center border-b border-border",
+            "flex h-header shrink-0 flex-col justify-center border-b border-sidebar-border",
             isCollapsed ? "items-center px-2" : "px-3",
           )}
         >
           {isCollapsed ? (
-            <Link
+            <Tooltip content={`${tenantName} · Inicio`}><Link
               href="/"
               onClick={handleNavigate}
-              className="rounded-md p-1 transition hover:bg-white/10"
-              title={`${tenantName} — Inicio`}
+              className="rounded-md p-1 transition hover:bg-sidebar-accent"
               aria-label={`${tenantName} — Panel de Administración — Inicio`}
             >
               <TenantBrandMark
@@ -225,39 +215,35 @@ export function MainSidebar({
                 logoUrl={tenantLogoUrl}
                 collapsed
               />
-            </Link>
+            </Link></Tooltip>
           ) : (
             <Link
               href="/"
               onClick={handleNavigate}
-              className="min-w-0 transition hover:opacity-90"
+              className="min-w-0 rounded-md transition hover:opacity-80"
               aria-label={`${tenantName} — Panel de Administración — Inicio`}
             >
-              <TenantBrandMark
-                name={tenantName}
-                logoUrl={tenantLogoUrl}
-              />
+              <TenantBrandMark name={tenantName} logoUrl={tenantLogoUrl} />
             </Link>
           )}
         </div>
 
-        <nav className="flex-1 overflow-x-hidden overflow-y-auto px-2 py-2">
+        <nav className="flex-1 overflow-x-hidden overflow-y-auto px-2 py-3">
           {user.role === "SUPER_ADMIN" && !isCollapsed ? (
-            <div className="mb-4 px-1 lg:hidden">
+            <div className="mb-4 px-1 md:hidden">
               <TenantSwitcher
                 user={user}
                 activeTenantId={activeTenantId}
                 tenantOptions={tenantOptions}
-                highlighted={!activeTenantId}
-                compact
+                 compact
               />
             </div>
           ) : null}
 
           {getVisibleNavigation(navContext).map((section, idx) => (
-            <div key={section.id} className={idx > 0 ? "mt-4" : ""}>
+            <div key={section.id} className={idx > 0 ? "mt-3" : ""}>
               {!isCollapsed ? (
-                <div className="mb-1 px-2 text-[10px] font-medium uppercase tracking-wide text-sidebar-muted">
+                <div className="flex h-8 items-center px-2 text-xs font-medium text-sidebar-muted">
                   {section.label}
                 </div>
               ) : (
@@ -290,6 +276,32 @@ export function MainSidebar({
             </div>
           ))}
         </nav>
+        <div className="border-t border-sidebar-border p-2">
+          <Tooltip content={isCollapsed ? `${user.name} · Mi perfil` : ""}><Link
+            href="/configuracion/perfil"
+            onClick={handleNavigate}
+            className={cn(
+              "flex items-center gap-2 rounded-md p-1.5 text-xs transition-colors hover:bg-sidebar-accent",
+              isCollapsed && "justify-center",
+            )}
+            aria-label={isCollapsed ? `${user.name} · Mi perfil` : undefined}
+          >
+            <UserAvatar
+              name={user.name}
+              avatarUrl={user.avatarUrl}
+              seed={user.id}
+              size="sm"
+            />
+            {!isCollapsed && (
+              <span className="min-w-0">
+                <span className="block truncate font-medium">{user.name}</span>
+                <span className="block truncate text-sidebar-muted">
+                  {user.email}
+                </span>
+              </span>
+            )}
+          </Link></Tooltip>
+        </div>
       </aside>
     </>
   );

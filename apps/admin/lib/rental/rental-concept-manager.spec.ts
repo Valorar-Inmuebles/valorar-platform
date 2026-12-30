@@ -80,9 +80,9 @@ describe("concept creation using coordinated SidePanel", () => {
     expect(screen.getByText("Internet")).toBeTruthy();
     expect(screen.queryByText("internet")).toBeNull();
     expect(document.activeElement).toBe(trigger);
-    expect(screen.getByRole("status").textContent).toContain(
-      "Concepto personalizado creado.",
-    );
+    expect(screen.getAllByRole("status").some((status) =>
+      status.textContent?.includes("Concepto personalizado creado."),
+    )).toBe(true);
   });
 
   it("keeps values and accessible feedback on failure and restores focus on Cancel", async () => {
@@ -104,10 +104,10 @@ describe("concept creation using coordinated SidePanel", () => {
     expect((screen.getByLabelText(/Slug/) as HTMLInputElement).value).toBe(
       "internet",
     );
-    expect(screen.getByRole("status").textContent).toContain(
-      "El concepto ya existe.",
-    );
-    expect(screen.getByRole("status").closest("[inert]")).toBeNull();
+    const feedback = screen.getAllByRole("status").find((status) =>
+      status.textContent?.includes("El concepto ya existe."));
+    expect(feedback).toBeTruthy();
+    expect(feedback?.closest("[inert]")).toBeNull();
     await act(async () => user.click(within(dialog).getByText("Cancelar")));
     await act(async () => new Promise((done) => setTimeout(done, 240)));
     expect(document.activeElement).toBe(trigger);

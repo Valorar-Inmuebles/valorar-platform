@@ -65,3 +65,9 @@ export async function archiveDevelopment(id: string): Promise<AdminDevelopment> 
     cache: "no-store",
   });
 }
+
+export async function decideDevelopmentPublication(id: string, enabled: boolean): Promise<AdminDevelopment> {
+  return apiFetch<AdminDevelopment>(`/developments/${encodeURIComponent(id)}/publication`, {
+    method: "PATCH", body: JSON.stringify({ enabled }), cache: "no-store",
+  });
+}

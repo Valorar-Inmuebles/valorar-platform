@@ -127,7 +127,7 @@ export function RolesOverview({ viewerRole }: RolesOverviewProps) {
 
       <Card className="min-w-0 p-0">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[48rem] border-collapse text-sm">
+           <table className="admin-ui-table w-full min-w-[48rem] border-collapse text-sm">
             <caption className="sr-only">
               Permisos concedidos por rol de la inmobiliaria
             </caption>

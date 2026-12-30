@@ -232,6 +232,8 @@ describe('Listing mutations use parent property authorization', () => {
         'SUPER_ADMIN',
       ] as const) {
         const context = {
+          // Metadata lookup only; binding would discard the method's decorator metadata.
+          // eslint-disable-next-line @typescript-eslint/unbound-method
           getHandler: () => PropertyListingController.prototype[operation],
           getClass: () => PropertyListingController,
           switchToHttp: () => ({ getRequest: () => ({ user: { role } }) }),
@@ -248,7 +250,12 @@ describe('Listing mutations use parent property authorization', () => {
     async (status) => {
       const h = harness('AGENT', 'creator');
       h.listing.status = status;
-      await h.service.update('sale', 'tenant', { status: 'ACTIVE' }, h.user);
+      await h.service.update(
+        'sale',
+        'tenant',
+        { status: 'ACTIVE', publicationEnabled: true },
+        h.user,
+      );
       expect(h.prices.hasPrimaryPrice).toHaveBeenCalledWith('sale', 'tenant');
       expect(h.listings.update).toHaveBeenCalledTimes(1);
       expect(h.listings.update).toHaveBeenCalledWith(
@@ -258,18 +265,23 @@ describe('Listing mutations use parent property authorization', () => {
       );
       h.prices.hasPrimaryPrice.mockResolvedValue(false);
       await expect(
-        h.service.update('sale', 'tenant', { status: 'ACTIVE' }, h.user),
+        h.service.update(
+          'sale',
+          'tenant',
+          { status: 'ACTIVE', publicationEnabled: true },
+          h.user,
+        ),
       ).rejects.toMatchObject({ response: { missing: ['primary-price'] } });
       expect(h.listings.update).toHaveBeenCalledTimes(1);
     },
   );
 
-  it('pauses only the selected ACTIVE operation without activation prerequisites', async () => {
+  it('suspends only the selected ACTIVE operation without publication prerequisites', async () => {
     const h = harness('AGENT', 'creator');
     h.listing.status = 'ACTIVE';
-    await h.service.update('sale', 'tenant', { status: 'PAUSED' }, h.user);
+    await h.service.update('sale', 'tenant', { status: 'SUSPENDED' }, h.user);
     expect(h.listings.update).toHaveBeenCalledWith('sale', 'tenant', {
-      status: 'PAUSED',
+      status: 'SUSPENDED',
     });
     expect(h.prices.hasPrimaryPrice).not.toHaveBeenCalled();
   });

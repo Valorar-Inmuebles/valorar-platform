@@ -1,12 +1,9 @@
 import {
-  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { isDevelopmentFeatureCategory } from '../../development/constants/development-feature-categories';
 import { DevelopmentRepository } from '../../development/repositories/development.repository';
-import { PropertyFeatureRepository } from '../../property-feature/repositories/property-feature.repository';
 import { AssignDevelopmentFeatureDto } from '../dto/assign-development-feature.dto';
 import { DevelopmentFeatureAssignmentResponseDto } from '../dto/development-feature-assignment-response.dto';
 import { ReplaceDevelopmentFeatureAssignmentsDto } from '../dto/replace-development-feature-assignments.dto';
@@ -20,7 +17,6 @@ export class DevelopmentFeatureAssignmentService {
   constructor(
     private readonly assignmentRepository: DevelopmentFeatureAssignmentRepository,
     private readonly developmentRepository: DevelopmentRepository,
-    private readonly propertyFeatureRepository: PropertyFeatureRepository,
   ) {}
 
   async findAll(
@@ -29,11 +25,10 @@ export class DevelopmentFeatureAssignmentService {
   ): Promise<DevelopmentFeatureAssignmentResponseDto[]> {
     await this.assertDevelopmentBelongsToTenant(developmentId, tenantId);
 
-    const assignments =
-      await this.assignmentRepository.findManyByDevelopment(
-        developmentId,
-        tenantId,
-      );
+    const assignments = await this.assignmentRepository.findManyByDevelopment(
+      developmentId,
+      tenantId,
+    );
 
     return assignments.map(this.toResponseDto);
   }
@@ -44,7 +39,6 @@ export class DevelopmentFeatureAssignmentService {
     dto: ReplaceDevelopmentFeatureAssignmentsDto,
   ): Promise<DevelopmentFeatureAssignmentResponseDto[]> {
     await this.assertDevelopmentBelongsToTenant(developmentId, tenantId);
-    await this.assertFeaturesAssignable(dto.features);
 
     const assignments = await this.assignmentRepository.replaceAll(
       developmentId,
@@ -64,7 +58,6 @@ export class DevelopmentFeatureAssignmentService {
     dto: AssignDevelopmentFeatureDto,
   ): Promise<DevelopmentFeatureAssignmentResponseDto> {
     await this.assertDevelopmentBelongsToTenant(developmentId, tenantId);
-    await this.assertFeatureAssignable(dto.featureId);
 
     const existing =
       await this.assignmentRepository.findByDevelopmentAndFeature(
@@ -79,12 +72,15 @@ export class DevelopmentFeatureAssignmentService {
       );
     }
 
-    const assignment = await this.assignmentRepository.create(
+    const assignments = await this.assignmentRepository.replaceAll(
       developmentId,
       tenantId,
-      dto.featureId,
-      dto.value ?? null,
+      [{ featureId: dto.featureId, value: dto.value ?? null }],
+      true,
     );
+    const assignment = assignments.find(
+      (row) => row.featureId === dto.featureId,
+    )!;
 
     return this.toResponseDto(assignment);
   }
@@ -128,37 +124,8 @@ export class DevelopmentFeatureAssignmentService {
     }
   }
 
-  private async assertFeatureAssignable(featureId: string): Promise<void> {
-    const feature = await this.propertyFeatureRepository.findById(featureId);
-
-    if (!feature) {
-      throw new BadRequestException(
-        `Property feature with id "${featureId}" not found`,
-      );
-    }
-
-    if (!feature.isActive) {
-      throw new BadRequestException(
-        `Property feature "${feature.slug}" is not active and cannot be assigned`,
-      );
-    }
-
-    if (!isDevelopmentFeatureCategory(feature.category)) {
-      throw new BadRequestException(
-        `Feature category "${feature.category}" cannot be assigned to a development`,
-      );
-    }
-  }
-
-  private async assertFeaturesAssignable(
-    items: AssignDevelopmentFeatureDto[],
-  ): Promise<void> {
-    for (const item of items) {
-      await this.assertFeatureAssignable(item.featureId);
-    }
-  }
-
   private toResponseDto(
+    this: void,
     assignment: DevelopmentFeatureAssignmentWithFeature,
   ): DevelopmentFeatureAssignmentResponseDto {
     return {

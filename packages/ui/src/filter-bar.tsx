@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { cn } from "./lib/cn";
+import { Tooltip } from "./tooltip";
 
 export type ActiveFilter = {
   id: string;
@@ -78,7 +79,7 @@ export function FilterChip({
   return (
     <span className="inline-flex items-center gap-1 rounded-full bg-surface-alt px-2.5 py-1 text-xs font-medium text-foreground">
       <span>{label}</span>
-      <button
+      <Tooltip content={`Quitar filtro: ${label}`}><button
         type="button"
         disabled={disabled}
         aria-label={`Quitar filtro: ${label}`}
@@ -86,7 +87,7 @@ export function FilterChip({
         className="flex size-4 items-center justify-center rounded-full text-muted outline-none hover:bg-border hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary/30 disabled:cursor-not-allowed disabled:opacity-50"
       >
         ×
-      </button>
+      </button></Tooltip>
     </span>
   );
 }

@@ -1,11 +1,11 @@
 import {
-  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { PropertyFeatureRepository } from '../../property-feature/repositories/property-feature.repository';
 import { PropertyRepository } from '../../property/repositories/property.repository';
+import { PropertyAccessService } from '../../property/services/property-access.service';
+import type { AuthenticatedUser } from '../../../common/types/authenticated-user.type';
 import { AssignPropertyFeatureDto } from '../dto/assign-property-feature.dto';
 import { PropertyFeatureAssignmentResponseDto } from '../dto/property-feature-assignment-response.dto';
 import { ReplacePropertyFeatureAssignmentsDto } from '../dto/replace-property-feature-assignments.dto';
@@ -19,50 +19,63 @@ export class PropertyFeatureAssignmentService {
   constructor(
     private readonly assignmentRepository: PropertyFeatureAssignmentRepository,
     private readonly propertyRepository: PropertyRepository,
-    private readonly propertyFeatureRepository: PropertyFeatureRepository,
+    private readonly propertyAccessService: PropertyAccessService,
   ) {}
 
   async findAll(
     propertyId: string,
     tenantId: string,
+    user: AuthenticatedUser,
   ): Promise<PropertyFeatureAssignmentResponseDto[]> {
-    await this.assertPropertyBelongsToTenant(propertyId, tenantId);
+    const property = await this.assertPropertyBelongsToTenant(
+      propertyId,
+      tenantId,
+    );
+    await this.propertyAccessService.assertCanViewProperty(property, user);
 
     const assignments = await this.assignmentRepository.findManyByProperty(
       propertyId,
       tenantId,
     );
 
-    return assignments.map(this.toResponseDto);
+    return assignments.map((item) => this.toResponseDto(item));
   }
 
   async replaceAll(
     propertyId: string,
     tenantId: string,
     dto: ReplacePropertyFeatureAssignmentsDto,
+    user: AuthenticatedUser,
   ): Promise<PropertyFeatureAssignmentResponseDto[]> {
-    await this.assertPropertyBelongsToTenant(propertyId, tenantId);
-    await this.assertFeaturesAssignable(dto.features);
+    const property = await this.assertPropertyBelongsToTenant(
+      propertyId,
+      tenantId,
+    );
+    await this.propertyAccessService.assertCanEditProperty(property, user);
 
     const assignments = await this.assignmentRepository.replaceAll(
       propertyId,
       tenantId,
       dto.features.map((item) => ({
         featureId: item.featureId,
-        value: item.value ?? null,
+        value: item.value,
       })),
     );
 
-    return assignments.map(this.toResponseDto);
+    return assignments.map((item) => this.toResponseDto(item));
   }
 
   async assign(
     propertyId: string,
     tenantId: string,
     dto: AssignPropertyFeatureDto,
+    user: AuthenticatedUser,
   ): Promise<PropertyFeatureAssignmentResponseDto> {
-    await this.assertPropertyBelongsToTenant(propertyId, tenantId);
-    await this.assertFeatureAssignable(dto.featureId);
+    const property = await this.assertPropertyBelongsToTenant(
+      propertyId,
+      tenantId,
+    );
+    await this.propertyAccessService.assertCanEditProperty(property, user);
 
     const existing = await this.assignmentRepository.findByPropertyAndFeature(
       propertyId,
@@ -76,12 +89,13 @@ export class PropertyFeatureAssignmentService {
       );
     }
 
-    const assignment = await this.assignmentRepository.create(
+    const all = await this.assignmentRepository.replaceAll(
       propertyId,
       tenantId,
-      dto.featureId,
-      dto.value ?? null,
+      [{ featureId: dto.featureId, value: dto.value ?? null }],
+      true,
     );
+    const assignment = all.find((item) => item.featureId === dto.featureId)!;
 
     return this.toResponseDto(assignment);
   }
@@ -90,8 +104,13 @@ export class PropertyFeatureAssignmentService {
     propertyId: string,
     featureId: string,
     tenantId: string,
+    user: AuthenticatedUser,
   ): Promise<PropertyFeatureAssignmentResponseDto> {
-    await this.assertPropertyBelongsToTenant(propertyId, tenantId);
+    const property = await this.assertPropertyBelongsToTenant(
+      propertyId,
+      tenantId,
+    );
+    await this.propertyAccessService.assertCanEditProperty(property, user);
 
     const removed = await this.assignmentRepository.deleteByPropertyAndFeature(
       propertyId,
@@ -111,7 +130,7 @@ export class PropertyFeatureAssignmentService {
   private async assertPropertyBelongsToTenant(
     propertyId: string,
     tenantId: string,
-  ): Promise<void> {
+  ) {
     const property = await this.propertyRepository.findById(
       propertyId,
       tenantId,
@@ -122,30 +141,7 @@ export class PropertyFeatureAssignmentService {
         `Property with id "${propertyId}" not found for this tenant`,
       );
     }
-  }
-
-  private async assertFeatureAssignable(featureId: string): Promise<void> {
-    const feature = await this.propertyFeatureRepository.findById(featureId);
-
-    if (!feature) {
-      throw new BadRequestException(
-        `Property feature with id "${featureId}" not found`,
-      );
-    }
-
-    if (!feature.isActive) {
-      throw new BadRequestException(
-        `Property feature "${feature.slug}" is not active and cannot be assigned`,
-      );
-    }
-  }
-
-  private async assertFeaturesAssignable(
-    items: AssignPropertyFeatureDto[],
-  ): Promise<void> {
-    for (const item of items) {
-      await this.assertFeatureAssignable(item.featureId);
-    }
+    return property;
   }
 
   private toResponseDto(

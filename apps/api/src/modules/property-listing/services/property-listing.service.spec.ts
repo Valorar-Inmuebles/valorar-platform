@@ -19,6 +19,7 @@ jest.mock('../../../../generated/prisma/client', () => ({
     DRAFT: 'DRAFT',
     ACTIVE: 'ACTIVE',
     PAUSED: 'PAUSED',
+    SUSPENDED: 'SUSPENDED',
     RESERVED: 'RESERVED',
     CLOSED: 'CLOSED',
   },
@@ -109,7 +110,17 @@ describe('PropertyListingService', () => {
       status: 'DRAFT',
       publishedAt: null,
       closedAt: null,
+      publicationEnabled: false,
+      publicationDecidedAt: null,
     };
+
+    it('rejects publication when no operation exists for the tenant', async () => {
+      propertyListingRepository.findById.mockResolvedValue(null);
+      await expect(
+        service.update(listingId, tenantId, { status: 'ACTIVE' }, user),
+      ).rejects.toMatchObject({ status: 404 });
+      expect(propertyListingRepository.update).not.toHaveBeenCalled();
+    });
 
     it('activates listing when publication checklist passes', async () => {
       propertyListingRepository.findById.mockResolvedValue(draftListing);
@@ -139,7 +150,7 @@ describe('PropertyListingService', () => {
       expect(propertyListingRepository.update).toHaveBeenCalled();
     });
 
-    it('fails activation when publication checklist is incomplete', async () => {
+    it('fails explicit publication when publication checklist is incomplete', async () => {
       propertyListingRepository.findById.mockResolvedValue(draftListing);
       propertyRepository.findById.mockResolvedValue({
         id: propertyId,
@@ -155,6 +166,7 @@ describe('PropertyListingService', () => {
           tenantId,
           {
             status: 'ACTIVE',
+            publicationEnabled: true,
           },
           user,
         ),
@@ -172,7 +184,7 @@ describe('PropertyListingService', () => {
       expect(propertyListingRepository.update).not.toHaveBeenCalled();
     });
 
-    it('fails activation when property is archived', async () => {
+    it('fails publication when property is archived', async () => {
       propertyListingRepository.findById.mockResolvedValue(draftListing);
       propertyRepository.findById.mockResolvedValue({
         id: propertyId,
@@ -188,12 +200,117 @@ describe('PropertyListingService', () => {
           tenantId,
           {
             status: 'ACTIVE',
+            publicationEnabled: true,
           },
           user,
         ),
       ).rejects.toBeInstanceOf(BadRequestException);
 
       expect(propertyListingRepository.update).not.toHaveBeenCalled();
+    });
+
+    it.each(['ACTIVE', 'RESERVED', 'SUSPENDED', 'CLOSED'] as const)(
+      'stores %s directly from draft without checking publication requirements',
+      async (status) => {
+        propertyListingRepository.findById.mockResolvedValue(draftListing);
+        propertyListingRepository.update.mockImplementation(
+          (_id: string, _tenant: string, data: object) =>
+            Promise.resolve({ ...draftListing, ...data }),
+        );
+        const result = await service.update(
+          listingId,
+          tenantId,
+          { status },
+          user,
+        );
+        expect(result.status).toBe(status);
+        expect(result.publicationEnabled).toBe(false);
+        expect(propertyImageRepository.hasCoverImage).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each(['RESERVED', 'CLOSED'] as const)(
+      'publishes %s without a price',
+      async (status) => {
+        propertyListingRepository.findById.mockResolvedValue({
+          ...draftListing,
+          status,
+        });
+        propertyRepository.findById.mockResolvedValue({
+          id: propertyId,
+          isActive: true,
+        });
+        propertyImageRepository.countByProperty.mockResolvedValue(1);
+        propertyImageRepository.hasCoverImage.mockResolvedValue(true);
+        propertyPriceRepository.hasPrimaryPrice.mockResolvedValue(false);
+        propertyListingRepository.update.mockImplementation(
+          (_id: string, _tenant: string, data: object) =>
+            Promise.resolve({ ...draftListing, status, ...data }),
+        );
+        const result = await service.update(
+          listingId,
+          tenantId,
+          { publicationEnabled: true },
+          user,
+        );
+        expect(result.publicationEnabled).toBe(true);
+        expect(result.publishedAt).toBeInstanceOf(Date);
+      },
+    );
+
+    it('reopens closed operation without replacing its last closure date or publishing', async () => {
+      const closedAt = new Date('2025-01-01T00:00:00Z');
+      propertyListingRepository.findById.mockResolvedValue({
+        ...draftListing,
+        status: 'CLOSED',
+        closedAt,
+      });
+      propertyListingRepository.update.mockImplementation(
+        (_id: string, _tenant: string, data: object) =>
+          Promise.resolve({
+            ...draftListing,
+            status: 'CLOSED',
+            closedAt,
+            ...data,
+          }),
+      );
+      const result = await service.update(
+        listingId,
+        tenantId,
+        { status: 'ACTIVE' },
+        user,
+      );
+      expect(result.closedAt).toEqual(closedAt);
+      expect(result.publicationEnabled).toBe(false);
+    });
+
+    it('withdraws publication without changing commercial status or dates', async () => {
+      const publishedAt = new Date('2025-01-01T00:00:00Z');
+      propertyListingRepository.findById.mockResolvedValue({
+        ...draftListing,
+        status: 'ACTIVE',
+        publishedAt,
+        publicationEnabled: true,
+      });
+      propertyListingRepository.update.mockImplementation(
+        (_id: string, _tenant: string, data: object) =>
+          Promise.resolve({
+            ...draftListing,
+            status: 'ACTIVE',
+            publishedAt,
+            ...data,
+          }),
+      );
+      const result = await service.update(
+        listingId,
+        tenantId,
+        { publicationEnabled: false },
+        user,
+      );
+      expect(result.status).toBe('ACTIVE');
+      expect(result.publishedAt).toEqual(publishedAt);
+      expect(result.publicationEnabled).toBe(false);
+      expect(propertyImageRepository.hasCoverImage).not.toHaveBeenCalled();
     });
   });
 });

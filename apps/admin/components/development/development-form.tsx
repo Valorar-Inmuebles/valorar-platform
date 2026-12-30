@@ -1,8 +1,9 @@
 "use client";
+import { AdminCheckbox } from "@/components/shared/admin-checkbox";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition, type FormEvent } from "react";
+import { useRef, useState, useTransition, type FormEvent } from "react";
 import { Button } from "@repo/ui/button";
 import {
   Card,
@@ -18,6 +19,20 @@ import {
   Label,
 } from "@repo/ui/form-field";
 import { Input } from "@repo/ui/input";
+import { CopyInput } from "@repo/ui/copy-input";
+import { Tabs } from "@repo/ui/tabs";
+import { Textarea } from "@repo/ui/textarea";
+import { AdminQuantityInput } from "@/components/shared/admin-quantity-input";
+import { AdminInternalCodeField } from "@/components/shared/admin-internal-code-field";
+import { AdminLocationEditor } from "@/components/shared/admin-location-editor";
+import { DevelopmentCommercialFields } from "@/components/development/development-commercial-fields";
+import { PropertyCatalogPicker } from "@/components/property/property-catalog-picker";
+import { PropertyInfoState } from "@/components/property/property-info-state";
+import { featureAssignmentPayload } from "@/lib/property/catalog-selection";
+import { replaceDevelopmentFeatureAssignmentsAction } from "@/lib/api/development-feature-actions";
+import type { AdminPropertyFeature, AdminPropertyFeatureAssignment } from "@/lib/api/types/property-feature";
+import type { CatalogItem } from "@/lib/api/real-estate-catalog-types";
+import { DevelopmentPublicationSaveRegistration } from "@/components/development/development-publication-control";
 import { Select } from "@repo/ui/select";
 import { useToast } from "@repo/ui/toast";
 import {
@@ -30,6 +45,7 @@ import {
 } from "@/lib/api/development-actions";
 import type { AdminDevelopment } from "@/lib/api/types/development";
 import type { DevelopmentFormValues } from "@/lib/api/types/development";
+import type { DevelopmentCommercializationFormValues } from "@/lib/api/types/development";
 import { DEVELOPMENT_STATUS_OPTIONS } from "@/lib/development/format/development-status-labels";
 import {
   developmentToFormValues,
@@ -38,28 +54,53 @@ import {
   formValuesToUpdatePayload,
   slugifyTitle,
   validateDevelopmentFormValues,
+  commercializationFormValuesToUpdatePayload,
+  developmentToCommercializationFormValues,
+  validateDevelopmentCommercializationFormValues,
 } from "@/lib/development/form";
 
 type DevelopmentFormProps = {
   mode: "create" | "edit";
   development?: AdminDevelopment;
+  catalog: AdminPropertyFeature[];
+  assignments?: AdminPropertyFeatureAssignment[];
+  groups: CatalogItem[];
+  features: CatalogItem[];
+  sets: CatalogItem[];
 };
 
-export function DevelopmentForm({ mode, development }: DevelopmentFormProps) {
+export function DevelopmentForm({ mode, development, catalog, assignments = [], groups, features, sets }: DevelopmentFormProps) {
   const router = useRouter();
   const { toast } = useToast();
   const [values, setValues] = useState<DevelopmentFormValues>(() =>
-    development ? developmentToFormValues(development) : emptyDevelopmentFormValues(),
+    development
+      ? developmentToFormValues(development)
+      : emptyDevelopmentFormValues(),
   );
   const [error, setError] = useState<string | null>(null);
+  const [invalidField, setInvalidField] = useState<keyof DevelopmentFormValues | null>(null);
+  const [commercial, setCommercial] = useState<DevelopmentCommercializationFormValues>(() => development
+    ? developmentToCommercializationFormValues(development)
+    : { priceFrom: "", currency: "", hasFinancing: "no", financingDescription: "" });
+  const [savedCommercial, setSavedCommercial] = useState(commercial);
+  const [savedValues, setSavedValues] = useState(values);
+  const [selectedFeatureIds, setSelectedFeatureIds] = useState(() => new Set(assignments.map(item => item.featureId)));
+  const [savedFeatureIds, setSavedFeatureIds] = useState(() => new Set(assignments.map(item => item.featureId)));
+  const [createdId, setCreatedId] = useState<string | null>(null);
+  const [uncertainCreate, setUncertainCreate] = useState(false);
+  const saving = useRef(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  const [savePhase, setSavePhase] = useState<"idle" | "saving" | "navigating">("idle");
   const [slugTouched, setSlugTouched] = useState(mode === "edit");
   const [isPending, startTransition] = useTransition();
+  const locked = isPending || savePhase !== "idle";
 
   const updateField = <K extends keyof DevelopmentFormValues>(
     key: K,
     value: DevelopmentFormValues[K],
   ) => {
     setValues((current) => ({ ...current, [key]: value }));
+    if (invalidField === key) setInvalidField(null);
   };
 
   const handleTitleChange = (title: string) => {
@@ -74,92 +115,157 @@ export function DevelopmentForm({ mode, development }: DevelopmentFormProps) {
     setValues((current) => ({
       ...current,
       provinceId: location.provinceId,
+      countryId: location.countryId ?? "",
+      departmentId: location.departmentId ?? "",
+      departmentName: location.departmentName ?? "",
       provinceName: location.provinceName,
       province: location.provinceName,
       localityId: location.localityId,
       localityName: location.localityName,
       city: location.localityName,
       neighborhoodId: location.neighborhoodId,
+      subNeighborhoodId: location.subNeighborhoodId ?? "",
       neighborhoodName: location.neighborhoodName,
       neighborhood: location.neighborhoodName,
     }));
   };
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const save = (nextStep: "stay" | "tipologias" | "imagenes" | "publish"): Promise<string | null> => {
+    if (saving.current || uncertainCreate) return Promise.resolve(null);
     setError(null);
 
-    const validationError = validateDevelopmentFormValues(values);
-    if (validationError) {
-      setError(validationError);
-      return;
+    const validationError = validateDevelopmentFormValues(
+      values,
+      mode === "edit" &&
+        !values.departmentId &&
+        values.localityId === (development?.localityId ?? "") &&
+        values.provinceId === (development?.provinceId ?? ""),
+      mode === "edit" ? savedValues.internalCode : "",
+    );
+    const errorMessage = validationError ?? validateDevelopmentCommercializationFormValues(commercial);
+    if (errorMessage) {
+      setError(errorMessage);
+      const field = errorMessage.includes("título") ? "title" : errorMessage.includes("slug") ? "slug"
+        : errorMessage.includes("descripción corta") ? "shortDescription"
+        : errorMessage.includes("descripción") ? "description"
+        : errorMessage.includes("código interno") ? "internalCode"
+        : errorMessage.includes("latitud") ? "latitude"
+        : errorMessage.includes("longitud") ? "longitude"
+        : errorMessage.includes("cocheras") ? "parkingSpacesCount" : null;
+      setInvalidField(field);
+      requestAnimationFrame(() => {
+        const first = field ? formRef.current?.querySelector<HTMLElement>(`[data-development-field="${field}"] input, [data-development-field="${field}"] textarea`)
+          : formRef.current?.querySelector<HTMLElement>("[aria-invalid='true']") ?? formRef.current?.querySelector<HTMLElement>("input, textarea");
+        first?.scrollIntoView({ block: "center", behavior: "smooth" });
+        first?.focus({ preventScroll: true });
+      });
+      return Promise.resolve(null);
     }
 
-    startTransition(async () => {
-      if (mode === "create") {
-        const result = await createDevelopmentAction(
-          formValuesToCreatePayload(values),
-        );
-
-        if (!result.ok) {
-          setError(result.error);
-          toast.error(result.error);
-          return;
+    saving.current = true;
+    setSavePhase("saving");
+    return new Promise(resolve => startTransition(async () => {
+      let navigating = false;
+      let completedId: string | null = null;
+      try {
+        let id = development?.id ?? createdId;
+        const wasNew = !id;
+        if (!id) {
+          const result = await createDevelopmentAction(formValuesToCreatePayload(values));
+          if (!result.ok || !result.id) {
+            const message = result.ok ? "No se recibió el identificador. Comprobá el listado antes de reintentar." : result.error;
+            setUncertainCreate(true);
+            setError(`${message} Comprobá el listado antes de reintentar para evitar duplicados.`);
+            return;
+          }
+          id = result.id;
+          setCreatedId(id);
+          setSavedValues(values);
+          toast.success("Borrador del emprendimiento creado. No está publicado.");
         }
-
-        if (!result.id) {
-          const message =
-            "El emprendimiento se creó pero no se recibió el identificador.";
-          setError(message);
-          toast.error(message);
-          return;
+        // The newly created record already contains its general fields.
+        const updates = wasNew ? {} : Object.fromEntries(Object.entries(formValuesToUpdatePayload(values, savedValues))
+          .filter(([key]) => values[key as keyof DevelopmentFormValues] !== savedValues[key as keyof DevelopmentFormValues] || key === "status" && values.status !== savedValues.status));
+        const commercialPatch = JSON.stringify(commercial) !== JSON.stringify(savedCommercial)
+          ? commercializationFormValuesToUpdatePayload(commercial) : {};
+        if (Object.keys(updates).length || Object.keys(commercialPatch).length) {
+          const result = await updateDevelopmentAction(id, { ...updates, ...commercialPatch });
+          if (!result.ok) { setError(result.error); toast.error(result.error); return; }
+          setSavedValues(values);
+          setSavedCommercial(commercial);
         }
-
-        toast.success("Emprendimiento creado correctamente.");
-        router.push(`/emprendimientos/${result.id}`);
-        router.refresh();
-        return;
+        const featuresDirty = selectedFeatureIds.size !== savedFeatureIds.size ||
+          [...selectedFeatureIds].some(featureId => !savedFeatureIds.has(featureId));
+        if (featuresDirty) {
+          const result = await replaceDevelopmentFeatureAssignmentsAction(id, {
+            features: featureAssignmentPayload(selectedFeatureIds, assignments),
+          });
+          if (!result.ok) {
+            const message = `Se guardaron los datos generales, pero faltan características: ${result.error}. Reintentá sin crear otro emprendimiento.`;
+            setError(message); toast.error(message); return;
+          }
+          setSavedFeatureIds(new Set(selectedFeatureIds));
+        }
+        completedId = id;
+        if (nextStep !== "stay" || mode === "create") {
+          const suffix = nextStep === "tipologias" ? "/tipologias" : nextStep === "imagenes" ? "/imagenes" : "";
+          const query = nextStep === "publish" ? "?publication=review" : "";
+          const destination = `/emprendimientos/${id}${suffix}${query}`;
+          setSavePhase("navigating"); navigating = true;
+          router.push(destination);
+          const timeout = setTimeout(() => {
+            if (formRef.current && document.contains(formRef.current) && `${window.location.pathname}${window.location.search}` !== destination) {
+              setSavePhase("idle");
+              setError("No se pudo abrir la siguiente sección. Los cambios guardados se conservan; reintentá la navegación.");
+            }
+          }, 15000);
+          if (typeof timeout === "object" && "unref" in timeout) timeout.unref();
+        } else { toast.success("Emprendimiento actualizado correctamente."); router.refresh(); }
+      } catch {
+        setError("No se pudo completar el guardado. Comprobá el listado antes de reintentar.");
+      } finally {
+        saving.current = false;
+        if (!navigating) setSavePhase("idle");
+        resolve(completedId);
       }
+    }));
+  };
 
-      if (!development) return;
-
-      const result = await updateDevelopmentAction(
-        development.id,
-        formValuesToUpdatePayload(values),
-      );
-
-      if (!result.ok) {
-        setError(result.error);
-        toast.error(result.error);
-        return;
-      }
-
-      toast.success("Emprendimiento actualizado correctamente.");
-      router.refresh();
-    });
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (event.target !== event.currentTarget) return;
+    const publicationIntent = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("data-publication-intent") === "review";
+    void save(publicationIntent ? "publish" : "stay");
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6">
+    <form id="development-form" ref={formRef} onSubmit={handleSubmit} className="space-y-6" noValidate>
+      {mode === "edit" && <DevelopmentPublicationSaveRegistration onSave={() => save("stay")} />}
+      <Tabs id="development-form-tabs" ariaLabel="Secciones del emprendimiento" value="general"
+        items={[{ value: "general", label: "Datos generales" }, { value: "tipologias", label: "Unidades" }, { value: "imagenes", label: "Imágenes" }]}
+        onChange={value => { if (value !== "general") void save(value as "tipologias" | "imagenes"); }} />
       <Card>
         <CardHeader>
           <CardTitle>Identificación</CardTitle>
         </CardHeader>
         <CardContent className="grid gap-4 md:grid-cols-2">
-          <FormField className="md:col-span-2">
+          <FormField className="md:col-span-2" data-development-field="title" state={invalidField === "title" ? "error" : undefined}>
             <Label required>Título</Label>
             <Input
               value={values.title}
+              aria-invalid={invalidField === "title"}
               onChange={(event) => handleTitleChange(event.target.value)}
               placeholder="Torre Palermo"
               disabled={isPending}
             />
           </FormField>
 
-          <FormField>
+          <FormField data-development-field="slug" state={invalidField === "slug" ? "error" : undefined}>
             <Label required>Slug</Label>
-            <Input
+            <CopyInput
+              copyLabel="Copiar slug"
               value={values.slug}
+              aria-invalid={invalidField === "slug"}
               onChange={(event) => {
                 setSlugTouched(true);
                 updateField("slug", event.target.value);
@@ -172,16 +278,10 @@ export function DevelopmentForm({ mode, development }: DevelopmentFormProps) {
             </HelperText>
           </FormField>
 
-          <FormField>
-            <Label>Código interno</Label>
-            <Input
-              value={values.internalCode}
-              onChange={(event) => updateField("internalCode", event.target.value)}
-              disabled={isPending}
-            />
-          </FormField>
+          <AdminInternalCodeField value={values.internalCode} original={mode === "edit" ? savedValues.internalCode : ""}
+            onChange={value => updateField("internalCode", value)} disabled={locked} />
 
-          <FormField>
+          <FormField data-development-field="shortDescription" state={invalidField === "shortDescription" ? "error" : undefined}>
             <Label>Estado de la obra</Label>
             <Select
               value={values.status || undefined}
@@ -211,6 +311,7 @@ export function DevelopmentForm({ mode, development }: DevelopmentFormProps) {
             <Label required>Descripción corta</Label>
             <Input
               value={values.shortDescription}
+              aria-invalid={invalidField === "shortDescription"}
               onChange={(event) =>
                 updateField("shortDescription", event.target.value)
               }
@@ -219,14 +320,16 @@ export function DevelopmentForm({ mode, development }: DevelopmentFormProps) {
             />
           </FormField>
 
-          <FormField>
+          <FormField data-development-field="description" state={invalidField === "description" ? "error" : undefined}>
             <Label required>Descripción</Label>
-            <textarea
+            <Textarea
               value={values.description}
-              onChange={(event) => updateField("description", event.target.value)}
+              aria-invalid={invalidField === "description"}
+              onChange={(event) =>
+                updateField("description", event.target.value)
+              }
               disabled={isPending}
               rows={5}
-              className="min-h-32 w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 outline-none transition-all duration-150 placeholder:text-zinc-400 focus:border-indigo-300 focus:ring-2 focus:ring-indigo-500/10 disabled:cursor-not-allowed disabled:bg-zinc-50"
               placeholder="Descripción completa del emprendimiento"
             />
           </FormField>
@@ -240,8 +343,8 @@ export function DevelopmentForm({ mode, development }: DevelopmentFormProps) {
                   name="hasParkingSpaces"
                   checked={values.hasParkingSpaces === "yes"}
                   onChange={() => updateField("hasParkingSpaces", "yes")}
-                  disabled={isPending}
-                  className="size-4 border-border text-primary"
+                  disabled={locked}
+                  className="size-4 accent-primary"
                 />
                 Sí
               </label>
@@ -254,8 +357,8 @@ export function DevelopmentForm({ mode, development }: DevelopmentFormProps) {
                     updateField("hasParkingSpaces", "no");
                     updateField("parkingSpacesCount", "");
                   }}
-                  disabled={isPending}
-                  className="size-4 border-border text-primary"
+                  disabled={locked}
+                  className="size-4 accent-primary"
                 />
                 No
               </label>
@@ -263,23 +366,17 @@ export function DevelopmentForm({ mode, development }: DevelopmentFormProps) {
           </FormField>
 
           {values.hasParkingSpaces === "yes" ? (
-            <FormField>
-              <Label>Cantidad de cocheras</Label>
-              <Input
-                type="number"
-                min={1}
-                step={1}
-                value={values.parkingSpacesCount}
-                onChange={(event) =>
-                  updateField("parkingSpacesCount", event.target.value)
-                }
-                disabled={isPending}
-              />
-              <HelperText>Opcional.</HelperText>
-            </FormField>
+            <div data-development-field="parkingSpacesCount"><AdminQuantityInput label="Cantidad de cocheras" value={values.parkingSpacesCount}
+              onChange={value => updateField("parkingSpacesCount", value)} min={1} max={2147483647} disabled={locked} />
+            </div>
           ) : null}
         </CardContent>
       </Card>
+
+      <section id="comercializacion" className="scroll-mt-28 space-y-6">
+        <DevelopmentCommercialFields values={commercial} disabled={locked}
+          onChange={(key, value) => setCommercial(current => ({ ...current, [key]: value }))} />
+      </section>
 
       <Card>
         <CardHeader>
@@ -299,21 +396,28 @@ export function DevelopmentForm({ mode, development }: DevelopmentFormProps) {
             <Label>Número</Label>
             <Input
               value={values.streetNumber}
-              onChange={(event) => updateField("streetNumber", event.target.value)}
+              onChange={(event) =>
+                updateField("streetNumber", event.target.value)
+              }
               disabled={isPending}
             />
           </FormField>
 
           <PropertyLocationFields
             value={{
+              countryId: values.countryId,
               provinceId: values.provinceId,
               provinceName: values.provinceName,
+              departmentId: values.departmentId,
+              departmentName: values.departmentName,
               localityId: values.localityId,
               localityName: values.localityName,
               neighborhoodId: values.neighborhoodId,
+              subNeighborhoodId: values.subNeighborhoodId,
               neighborhoodName: values.neighborhoodName,
             }}
             disabled={isPending}
+            historical={mode === "edit"}
             onChange={updateLocation}
           />
 
@@ -321,38 +425,32 @@ export function DevelopmentForm({ mode, development }: DevelopmentFormProps) {
             <Label>Código postal</Label>
             <Input
               value={values.postalCode}
-              onChange={(event) => updateField("postalCode", event.target.value)}
+              onChange={(event) =>
+                updateField("postalCode", event.target.value)
+              }
               disabled={isPending}
             />
           </FormField>
 
-          <FormField>
-            <Label>Latitud</Label>
-            <Input
-              type="number"
-              step="any"
-              min={-90}
-              max={90}
-              value={values.latitude}
-              onChange={(event) => updateField("latitude", event.target.value)}
-              placeholder="-34.6037"
-              disabled={isPending}
-            />
-          </FormField>
+          <AdminLocationEditor subject="emprendimiento"
+            address={{ street: values.street, streetNumber: values.streetNumber, provinceId: values.provinceId,
+              localityId: values.localityId, neighborhoodId: values.neighborhoodId, province: values.provinceName || values.province,
+              city: values.localityName || values.city, neighborhood: values.neighborhoodName || values.neighborhood,
+              postalCode: values.postalCode, country: "AR" }}
+            latitude={values.latitude} longitude={values.longitude} disabled={locked}
+            onConfirm={coordinates => setValues(current => ({ ...current, ...coordinates }))} />
+        </CardContent>
+      </Card>
 
-          <FormField>
-            <Label>Longitud</Label>
-            <Input
-              type="number"
-              step="any"
-              min={-180}
-              max={180}
-              value={values.longitude}
-              onChange={(event) => updateField("longitude", event.target.value)}
-              placeholder="-58.3816"
-              disabled={isPending}
-            />
-          </FormField>
+      <Card id="caracteristicas" className="scroll-mt-28">
+        <CardHeader><CardTitle>Características</CardTitle></CardHeader>
+        <CardContent>
+          {features.length || catalog.length || assignments.length ?
+            <PropertyCatalogPicker context="DEVELOPMENT" propertyType="" groups={groups}
+              features={features.length ? features : catalog.map(item => ({ ...item, ruleState: "LEGACY" }))}
+              sets={sets} assignments={assignments} selected={selectedFeatureIds}
+              onChange={setSelectedFeatureIds} disabled={locked} /> :
+            <PropertyInfoState>No hay características configuradas para este emprendimiento.</PropertyInfoState>}
         </CardContent>
       </Card>
 
@@ -363,18 +461,18 @@ export function DevelopmentForm({ mode, development }: DevelopmentFormProps) {
           </CardHeader>
           <CardContent>
             <label className="flex items-center gap-2 text-sm text-foreground">
-              <input
-                type="checkbox"
+              <AdminCheckbox
                 checked={values.isActive}
-                onChange={(event) => updateField("isActive", event.target.checked)}
+                onChange={(event) =>
+                  updateField("isActive", event.target.checked)
+                }
                 disabled={isPending}
-                className="size-4 rounded border-border"
               />
               Emprendimiento activo
             </label>
             <HelperText>
-              Desactivá solo si querés restaurar un emprendimiento archivado. Para
-              archivar usá el botón del listado.
+              Desactivá solo si querés restaurar un emprendimiento archivado.
+              Para archivar usá el botón del listado.
             </HelperText>
           </CardContent>
         </Card>
@@ -398,9 +496,10 @@ export function DevelopmentForm({ mode, development }: DevelopmentFormProps) {
             Cancelar
           </Button>
         </Link>
-        <Button type="submit" loading={isPending}>
-          {mode === "create" ? "Crear emprendimiento" : "Guardar cambios"}
+        <Button type="submit" variant="secondary" loading={locked} disabled={locked}>
+          {mode === "create" ? "Guardar borrador" : "Guardar cambios"}
         </Button>
+        <Button type="button" loading={locked} disabled={locked} onClick={() => void save("tipologias")}>Guardar y continuar a Unidades</Button>
       </CardFooter>
     </form>
   );

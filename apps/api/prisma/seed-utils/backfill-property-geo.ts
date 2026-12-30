@@ -6,6 +6,7 @@ export type PropertyGeoBackfillStats = {
   countryMatched: number;
   provinceMatched: number;
   localityMatched: number;
+  localityAmbiguous: number;
   neighborhoodMatched: number;
   fullyMatched: number;
 };
@@ -48,7 +49,7 @@ export async function backfillPropertyGeoFks(
   >();
   const localitiesByProvinceSearch = new Map<
     string,
-    Map<string, (typeof localities)[0]>
+    Map<string, typeof localities>
   >();
   const neighborhoodsByLocalitySearch = new Map<
     string,
@@ -65,7 +66,10 @@ export async function backfillPropertyGeoFks(
   for (const locality of localities) {
     const bucket =
       localitiesByProvinceSearch.get(locality.provinceId) ?? new Map();
-    bucket.set(locality.search, locality);
+    bucket.set(locality.search, [
+      ...(bucket.get(locality.search) ?? []),
+      locality,
+    ]);
     localitiesByProvinceSearch.set(locality.provinceId, bucket);
   }
 
@@ -79,6 +83,7 @@ export async function backfillPropertyGeoFks(
   let countryMatched = 0;
   let provinceMatched = 0;
   let localityMatched = 0;
+  let localityAmbiguous = 0;
   let neighborhoodMatched = 0;
   let fullyMatched = 0;
 
@@ -104,17 +109,24 @@ export async function backfillPropertyGeoFks(
       }
     }
 
-    let locality = province
-      ? (localitiesByProvinceSearch
-          .get(province.id)
-          ?.get(createSearch(property.city)) ?? null)
-      : null;
-
-    if (!locality && province && property.neighborhood) {
-      locality =
-        localitiesByProvinceSearch
-          .get(province.id)
-          ?.get(createSearch(property.neighborhood)) ?? null;
+    let locality: (typeof localities)[number] | null = null;
+    let ambiguous = false;
+    if (province) {
+      const bucket = localitiesByProvinceSearch.get(province.id);
+      const resolve = (name: string, field: string) => {
+        const matches = bucket?.get(createSearch(name)) ?? [];
+        if (matches.length > 1) {
+          ambiguous = true;
+          console.warn(
+            `[geo backfill] ambiguous locality: propertyId=${property.id} provinceId=${province.id} field=${field} candidates=${matches.length}; manual review required`,
+          );
+        }
+        return matches.length === 1 ? matches[0] : null;
+      };
+      locality = resolve(property.city, 'city');
+      if (!locality && !ambiguous && property.neighborhood) {
+        locality = resolve(property.neighborhood, 'neighborhood');
+      }
     }
 
     let neighborhood =
@@ -128,19 +140,22 @@ export async function backfillPropertyGeoFks(
       neighborhood = null;
     }
 
-    await prisma.property.update({
-      where: { id: property.id },
-      data: {
-        countryId: country?.id ?? null,
-        provinceId: province?.id ?? null,
-        localityId: locality?.id ?? null,
-        neighborhoodId: neighborhood?.id ?? null,
-      },
-    });
+    if (!ambiguous) {
+      await prisma.property.update({
+        where: { id: property.id },
+        data: {
+          countryId: country?.id ?? null,
+          provinceId: province?.id ?? null,
+          localityId: locality?.id ?? null,
+          neighborhoodId: neighborhood?.id ?? null,
+        },
+      });
+    }
 
     if (country) countryMatched += 1;
     if (province) provinceMatched += 1;
     if (locality) localityMatched += 1;
+    if (ambiguous) localityAmbiguous += 1;
     if (neighborhood) neighborhoodMatched += 1;
     if (country && province && locality) fullyMatched += 1;
   }
@@ -169,11 +184,18 @@ export async function backfillPropertyGeoFks(
     )
   `;
 
+  if (localityAmbiguous > 0) {
+    console.warn(
+      `[geo backfill] ${localityAmbiguous} properties with ambiguous locality require manual review; existing locality links retained`,
+    );
+  }
+
   return {
     totalProperties: properties.length,
     countryMatched,
     provinceMatched,
     localityMatched,
+    localityAmbiguous,
     neighborhoodMatched,
     fullyMatched,
   };

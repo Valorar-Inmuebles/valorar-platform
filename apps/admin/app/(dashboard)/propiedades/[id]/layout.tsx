@@ -1,13 +1,15 @@
-import Link from "next/link";
 import { Suspense } from "react";
+import { PublishBreadcrumbs } from "@/components/layout/header-breadcrumbs";
 import { notFound } from "next/navigation";
 import { PropertyExecutiveHeader } from "@/components/property/property-executive-header";
+import { PropertyPublicationProvider } from "@/components/property/property-publication-control";
 import { PropertyExecutiveKpis } from "@/components/property/property-executive-kpis";
 import { PropertyExecutiveSkeleton } from "@/components/property/property-executive-skeleton";
 import { PropertySubNav } from "@/components/property/property-sub-nav";
 import { ApiError } from "@/lib/api/client";
 import { loadPropertyExecutiveContext } from "@/lib/property/load-property-executive-context";
 import { propertyDetailBreadcrumbs } from "@/lib/property/breadcrumbs";
+import { requireSession } from "@/lib/auth/session";
 
 type PropertyDetailLayoutProps = {
   children: React.ReactNode;
@@ -20,51 +22,21 @@ type PropertyExecutiveBarProps = {
 
 async function PropertyExecutiveBar({ propertyId }: PropertyExecutiveBarProps) {
   try {
-    const { property, publishability, snapshot } =
-      await loadPropertyExecutiveContext(propertyId);
+    const [{ property, snapshot, canEdit }, session] = await Promise.all([
+      loadPropertyExecutiveContext(propertyId), requireSession(),
+    ]);
 
     return (
       <>
-        <nav aria-label="Breadcrumb">
-          <ol className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
-            {propertyDetailBreadcrumbs(propertyId, property.title).map(
-              (item, index, items) => {
-                const isLast = index === items.length - 1;
-                return (
-                  <li
-                    key={`${item.label}-${index}`}
-                    className="flex items-center gap-1.5"
-                  >
-                    {index > 0 ? <span aria-hidden>›</span> : null}
-                    {item.href && !isLast ? (
-                      <Link
-                        href={item.href}
-                        className="transition-colors hover:text-foreground"
-                      >
-                        {item.label}
-                      </Link>
-                    ) : (
-                      <span
-                        className={
-                          isLast ? "font-medium text-foreground" : undefined
-                        }
-                      >
-                        {item.label}
-                      </span>
-                    )}
-                  </li>
-                );
-              },
-            )}
-          </ol>
-        </nav>
+        <PublishBreadcrumbs items={propertyDetailBreadcrumbs(propertyId, property.title)} source="property-detail" />
 
         <div className="space-y-2">
-          <PropertyExecutiveHeader property={property} snapshot={snapshot} />
+          <PropertyExecutiveHeader property={property} snapshot={snapshot}
+            canEdit={canEdit}
+            canManageDeletion={session.user.role === "TENANT_ADMIN"} />
           <PropertyExecutiveKpis
             propertyId={propertyId}
             snapshot={snapshot}
-            publishability={publishability}
           />
           <PropertySubNav propertyId={propertyId} />
         </div>
@@ -86,11 +58,11 @@ export default async function PropertyDetailLayout({
   const { id } = await params;
 
   return (
-    <div className="flex flex-col gap-4">
+    <PropertyPublicationProvider propertyId={id}><div className="flex flex-col gap-4">
       <Suspense fallback={<PropertyExecutiveSkeleton />}>
         <PropertyExecutiveBar propertyId={id} />
       </Suspense>
       <div>{children}</div>
-    </div>
+    </div></PropertyPublicationProvider>
   );
 }

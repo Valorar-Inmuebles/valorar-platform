@@ -2,7 +2,8 @@
 
 Extiende E1/E2/E3B sin habilitar ejecución física. SU configura la capacidad por tenant
 desde Plataforma, con confirmación, versión CAS y Toast. No se incluye en
-Configuración del tenant. Sólo TENANT_ADMIN ve el panel operativo de la ficha.
+Configuración del tenant. Sólo TENANT_ADMIN ve el acceso de eliminación en el
+menú de acciones de la ficha archivada; la revisión se abre a pedido.
 En el listado SU `/plataforma/tenants`, «Configurar eliminación» enlaza a la
 sección E4 del detalle `/plataforma/tenants/:id#eliminacion-definitiva`;
 «Editar» mantiene exclusivamente los datos generales de la inmobiliaria.
@@ -35,8 +36,10 @@ E3_NOT_READY continúa incondicional antes de DELETE, también en Development.
 No hay retry HTTP ni worker/adapter físico conectado. No se concede ejecución por
 header, tenant, variable local ni fixture. R2/Web acreditados siguen pendientes.
 
-En ficha archivada con capacidad efectiva se puede abrir «Eliminar definitivamente»
-para revisar bloqueos. ConfirmModal exige ELIMINAR exacto para preparar una
+En ficha archivada, el menú de acciones permite abrir la revisión de eliminación
+para TENANT_ADMIN. Con capacidad efectiva se ofrece «Eliminar definitivamente»
+dentro del flujo específico; si existen bloqueos la confirmación queda deshabilitada.
+ConfirmModal exige ELIMINAR exacto para preparar una
 solicitud y enviar execute sobre su ID, y se deshabilita ante bloqueos/carga/error.
 Un rechazo o timeout de execute conserva el enlace al seguimiento de la operación
 preparada, sin declarar éxito ni perder la clave. Sólo COMPLETED permite mensaje

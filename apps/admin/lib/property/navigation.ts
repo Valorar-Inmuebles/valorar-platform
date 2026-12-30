@@ -28,22 +28,12 @@ export function getPropertyLifecycleFormState(isActive: boolean): {
       };
 }
 
-export type PropertySubNavTab =
-  | "general"
-  | "publicaciones"
-  | "caracteristicas"
-  | "imagenes";
+export type PropertySubNavTab = "general" | "publicaciones" | "caracteristicas" | "imagenes";
 
 export function resolvePropertySubNavTab(
   pathname: string,
   propertyId: string,
 ): PropertySubNavTab {
-  if (pathname.includes("/publicaciones")) {
-    return "publicaciones";
-  }
-  if (pathname.includes("/caracteristicas")) {
-    return "caracteristicas";
-  }
   if (pathname.includes("/imagenes")) {
     return "imagenes";
   }
@@ -64,9 +54,9 @@ export function propertySubNavHref(
     case "general":
       return `/propiedades/${propertyId}`;
     case "publicaciones":
-      return `/propiedades/${propertyId}/publicaciones`;
+      return `/propiedades/${propertyId}#comercializacion`;
     case "caracteristicas":
-      return `/propiedades/${propertyId}/caracteristicas`;
+      return `/propiedades/${propertyId}#caracteristicas`;
     case "imagenes":
       return `/propiedades/${propertyId}/imagenes`;
   }

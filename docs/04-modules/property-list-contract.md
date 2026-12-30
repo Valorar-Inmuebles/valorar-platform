@@ -1,5 +1,7 @@
 # Property List — contrato canónico P1.3A
 
+> G2-COM-01/02: la migración de `PropertyListing.publicationEnabled` está aplicada **sólo en Neon Development original**; estados y requisitos de portada/precio conservan el contrato de visibilidad. `PAUSED` histórico y `SUSPENDED` nunca son visibles. Ver [contrato de comercialización independiente](property-commercial-publication.md).
+
 Estado: **P1.3A cerrado; P1.3B implementado y validado localmente**.
 `GET /properties/list` disponible en API. Integración SQL real y evidencia en
 [P1.3B](../09-roadmap/property-list-read-model-p1-3b.md). UI Admin P1.3C
@@ -42,6 +44,8 @@ En datos relacionales consistentes, tener portada implica tener al menos una ima
   las operaciones sin precio principal. P1.3A no modifica esas consultas.
 
 ### Estado comercial de Property y contadores
+
+> G2-COM-04: esta sección conserva las tres variantes wire/read-model del **listado paginado**. El encabezado del **detalle** deriva además `Lista para publicar` y `No publicada` y muestra KPIs separados de aptitud/visibilidad; no agrega un estado persistido ni cambia filtros del listado. Ver [flujo de publicación](property-commercial-publication.md#g2-com-04--decisión-web-visible-a-nivel-de-propiedad).
 
 Una Property tiene **un** estado derivado, no una nueva columna persistida:
 

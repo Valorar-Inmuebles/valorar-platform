@@ -22,6 +22,7 @@ import {
   mapLocationEnrichmentFields,
   resolveProvince,
 } from '../utils/location-fields';
+import { resolveTotalArea } from '../utils/property-area';
 
 @Injectable()
 export class PropertyService {
@@ -39,6 +40,8 @@ export class PropertyService {
     createdById: string,
   ): Promise<PropertyResponseDto> {
     await this.assertTenantExists(tenantId);
+    if (dto.subtypeId)
+      await this.assertSubtypeAssignable(dto.subtypeId, dto.propertyType);
     await this.assertCreatedByBelongsToTenant(createdById, tenantId);
     await this.assertAssigneeBelongsToTenant(dto.assignedToId, tenantId);
     if (dto.slug !== undefined)
@@ -137,6 +140,12 @@ export class PropertyService {
       throw new NotFoundException(`Property with id "${id}" not found`);
     }
 
+    if (dto.subtypeId && dto.subtypeId !== existing.subtypeId)
+      await this.assertSubtypeAssignable(
+        dto.subtypeId,
+        dto.propertyType ?? existing.propertyType,
+      );
+
     await this.propertyAccessService.assertCanEditProperty(
       {
         id: existing.id,
@@ -176,6 +185,15 @@ export class PropertyService {
       dto.assignedToId !== existing.assignedToId
     ) {
       await this.assertAssigneeBelongsToTenant(dto.assignedToId, tenantId);
+    }
+
+    // If a prior archive was interrupted after hiding the property, clear its
+    // web decisions before restoration so it cannot republish implicitly.
+    if (dto.isActive === true && !existing.isActive) {
+      await this.listingOperationalTrustService.syncActiveListingsAfterDegradation(
+        id,
+        tenantId,
+      );
     }
 
     const property = await this.propertyRepository.update(
@@ -239,6 +257,16 @@ export class PropertyService {
     if (!exists) {
       throw new BadRequestException(`Tenant with id "${tenantId}" not found`);
     }
+  }
+
+  private async assertSubtypeAssignable(
+    id: string,
+    type: CreatePropertyDto['propertyType'],
+  ) {
+    if (!(await this.propertyRepository.findAssignableSubtype(id, type)))
+      throw new BadRequestException(
+        'El subtipo no está disponible para este tipo de inmueble',
+      );
   }
 
   private async assertCreatedByBelongsToTenant(
@@ -322,8 +350,10 @@ export class PropertyService {
       {
         countryId: dto.countryId,
         provinceId: dto.provinceId,
+        departmentId: dto.departmentId,
         localityId: dto.localityId,
         neighborhoodId: dto.neighborhoodId,
+        subNeighborhoodId: dto.subNeighborhoodId,
       },
       {
         country: dto.country,
@@ -342,6 +372,7 @@ export class PropertyService {
       description: dto.description,
       internalCode: internalCode ?? null,
       propertyType: dto.propertyType,
+      subtypeId: dto.subtypeId ?? null,
       condition: dto.condition,
       isActive: dto.isActive ?? true,
       street: dto.street,
@@ -356,12 +387,14 @@ export class PropertyService {
       provinceId: location.provinceId,
       localityId: location.localityId,
       neighborhoodId: location.neighborhoodId,
-      postalCode: location.postalCode ?? dto.postalCode,
+      subNeighborhoodId: location.subNeighborhoodId,
+      postalCode: dto.postalCode,
       latitude: dto.latitude,
       longitude: dto.longitude,
       ...mapLocationEnrichmentFields(dto),
-      totalArea: dto.totalArea,
+      ...resolveTotalArea(dto, dto.propertyType),
       coveredArea: dto.coveredArea,
+      semiCoveredArea: dto.semiCoveredArea,
       uncoveredArea: dto.uncoveredArea,
       lotFront: dto.lotFront,
       lotDepth: dto.lotDepth,
@@ -370,6 +403,7 @@ export class PropertyService {
       bathrooms: dto.bathrooms,
       halfBathrooms: dto.halfBathrooms,
       parkingSpaces: dto.parkingSpaces,
+      propertyPlantCount: dto.propertyPlantCount,
       yearBuilt: dto.yearBuilt,
       orientation: dto.orientation,
       layout: dto.layout,
@@ -386,15 +420,23 @@ export class PropertyService {
     const hasGeoInput =
       dto.countryId !== undefined ||
       dto.provinceId !== undefined ||
+      dto.departmentId !== undefined ||
       dto.localityId !== undefined ||
-      dto.neighborhoodId !== undefined;
+      dto.neighborhoodId !== undefined ||
+      dto.subNeighborhoodId !== undefined;
 
     let locationPatch: Awaited<
       ReturnType<PropertyGeoService['resolveForWrite']>
     > | null = null;
 
     const geoChanged = (
-      ['countryId', 'provinceId', 'localityId', 'neighborhoodId'] as const
+      [
+        'countryId',
+        'provinceId',
+        'localityId',
+        'neighborhoodId',
+        'subNeighborhoodId',
+      ] as const
     ).some((key) => dto[key] !== undefined && dto[key] !== existing[key]);
     // Supplied legacy text still needs canonicalization when IDs are present.
     const legacyChanged =
@@ -404,13 +446,18 @@ export class PropertyService {
       (resolveProvince(dto) !== undefined &&
         resolveProvince(dto) !== existing.province);
 
-    if (hasGeoInput && (geoChanged || legacyChanged)) {
+    if (
+      hasGeoInput &&
+      (geoChanged || legacyChanged || dto.departmentId !== undefined)
+    ) {
       locationPatch = await this.propertyGeoService.resolveForWrite(
         {
           countryId: dto.countryId,
           provinceId: dto.provinceId,
+          departmentId: dto.departmentId,
           localityId: dto.localityId,
           neighborhoodId: dto.neighborhoodId ?? null,
+          subNeighborhoodId: dto.subNeighborhoodId ?? null,
         },
         {
           country: dto.country,
@@ -432,6 +479,7 @@ export class PropertyService {
       ...(dto.propertyType !== undefined
         ? { propertyType: dto.propertyType }
         : {}),
+      ...(dto.subtypeId !== undefined ? { subtypeId: dto.subtypeId } : {}),
       ...(dto.condition !== undefined ? { condition: dto.condition } : {}),
       ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
       ...(dto.street !== undefined ? { street: dto.street } : {}),
@@ -450,11 +498,10 @@ export class PropertyService {
             provinceId: locationPatch.provinceId,
             localityId: locationPatch.localityId,
             neighborhoodId: locationPatch.neighborhoodId,
+            subNeighborhoodId: locationPatch.subNeighborhoodId,
             ...(dto.postalCode !== undefined
               ? { postalCode: dto.postalCode }
-              : locationPatch.postalCode !== undefined
-                ? { postalCode: locationPatch.postalCode }
-                : {}),
+              : {}),
           }
         : {
             ...(dto.neighborhood !== undefined
@@ -472,9 +519,12 @@ export class PropertyService {
       ...(dto.latitude !== undefined ? { latitude: dto.latitude } : {}),
       ...(dto.longitude !== undefined ? { longitude: dto.longitude } : {}),
       ...mapLocationEnrichmentFields(dto),
-      ...(dto.totalArea !== undefined ? { totalArea: dto.totalArea } : {}),
+      ...resolveTotalArea(dto, dto.propertyType ?? existing.propertyType),
       ...(dto.coveredArea !== undefined
         ? { coveredArea: dto.coveredArea }
+        : {}),
+      ...(dto.semiCoveredArea !== undefined
+        ? { semiCoveredArea: dto.semiCoveredArea }
         : {}),
       ...(dto.uncoveredArea !== undefined
         ? { uncoveredArea: dto.uncoveredArea }
@@ -489,6 +539,9 @@ export class PropertyService {
         : {}),
       ...(dto.parkingSpaces !== undefined
         ? { parkingSpaces: dto.parkingSpaces }
+        : {}),
+      ...(dto.propertyPlantCount !== undefined
+        ? { propertyPlantCount: dto.propertyPlantCount }
         : {}),
       ...(dto.yearBuilt !== undefined ? { yearBuilt: dto.yearBuilt } : {}),
       ...(dto.orientation !== undefined
@@ -511,6 +564,7 @@ export class PropertyService {
 
     const trimmed = internalCode.trim();
 
-    return trimmed.length > 0 ? trimmed : null;
+    return trimmed.length > 0 ? normalizeInternalCode(trimmed) : null;
   }
 }
+import { normalizeInternalCode } from '@repo/shared-types/internal-code';

@@ -48,13 +48,12 @@ export class DevelopmentService {
       ...(isActive !== undefined ? { isActive } : {}),
     });
 
-    return developments.map(DevelopmentResponseDto.fromEntity);
+    return developments.map((development) =>
+      DevelopmentResponseDto.fromEntity(development),
+    );
   }
 
-  async findOne(
-    id: string,
-    tenantId: string,
-  ): Promise<DevelopmentResponseDto> {
+  async findOne(id: string, tenantId: string): Promise<DevelopmentResponseDto> {
     const development = await this.developmentRepository.findById(id, tenantId);
 
     if (!development) {
@@ -109,10 +108,7 @@ export class DevelopmentService {
     return DevelopmentResponseDto.fromEntity(development);
   }
 
-  async remove(
-    id: string,
-    tenantId: string,
-  ): Promise<DevelopmentResponseDto> {
+  async remove(id: string, tenantId: string): Promise<DevelopmentResponseDto> {
     const existing = await this.developmentRepository.findById(id, tenantId);
 
     if (!existing) {
@@ -128,6 +124,21 @@ export class DevelopmentService {
       throw new NotFoundException(`Development with id "${id}" not found`);
     }
 
+    return DevelopmentResponseDto.fromEntity(development);
+  }
+
+  async decidePublication(
+    id: string,
+    tenantId: string,
+    actorUserId: string,
+    enabled: boolean,
+  ): Promise<DevelopmentResponseDto> {
+    const development = await this.developmentRepository.decidePublication(
+      id,
+      tenantId,
+      actorUserId,
+      enabled,
+    );
     return DevelopmentResponseDto.fromEntity(development);
   }
 
@@ -160,7 +171,10 @@ export class DevelopmentService {
     tenantId: string,
     excludeId?: string,
   ): Promise<void> {
-    const existing = await this.developmentRepository.findBySlug(slug, tenantId);
+    const existing = await this.developmentRepository.findBySlug(
+      slug,
+      tenantId,
+    );
 
     if (existing && existing.id !== excludeId) {
       throw new ConflictException(
@@ -200,8 +214,10 @@ export class DevelopmentService {
       {
         countryId: dto.countryId,
         provinceId: dto.provinceId,
+        departmentId: dto.departmentId,
         localityId: dto.localityId,
         neighborhoodId: dto.neighborhoodId,
+        subNeighborhoodId: dto.subNeighborhoodId,
       },
       {
         country: dto.country,
@@ -232,7 +248,8 @@ export class DevelopmentService {
       provinceId: location.provinceId,
       localityId: location.localityId,
       neighborhoodId: location.neighborhoodId,
-      postalCode: location.postalCode ?? dto.postalCode,
+      subNeighborhoodId: location.subNeighborhoodId,
+      postalCode: dto.postalCode,
       latitude: dto.latitude,
       longitude: dto.longitude,
       hasParkingSpaces: dto.hasParkingSpaces ?? false,
@@ -249,8 +266,10 @@ export class DevelopmentService {
     const hasGeoInput =
       dto.countryId !== undefined ||
       dto.provinceId !== undefined ||
+      dto.departmentId !== undefined ||
       dto.localityId !== undefined ||
-      dto.neighborhoodId !== undefined;
+      dto.neighborhoodId !== undefined ||
+      dto.subNeighborhoodId !== undefined;
 
     let locationPatch: Awaited<
       ReturnType<DevelopmentGeoService['resolveForWrite']>
@@ -261,8 +280,10 @@ export class DevelopmentService {
         {
           countryId: dto.countryId,
           provinceId: dto.provinceId,
+          departmentId: dto.departmentId,
           localityId: dto.localityId,
           neighborhoodId: dto.neighborhoodId ?? null,
+          subNeighborhoodId: dto.subNeighborhoodId ?? null,
         },
         {
           country: dto.country,
@@ -300,8 +321,9 @@ export class DevelopmentService {
             provinceId: locationPatch.provinceId,
             localityId: locationPatch.localityId,
             neighborhoodId: locationPatch.neighborhoodId,
-            ...(locationPatch.postalCode !== undefined
-              ? { postalCode: locationPatch.postalCode }
+            subNeighborhoodId: locationPatch.subNeighborhoodId,
+            ...(dto.postalCode !== undefined
+              ? { postalCode: dto.postalCode }
               : {}),
           }
         : {
@@ -346,6 +368,7 @@ export class DevelopmentService {
 
     const trimmed = internalCode.trim();
 
-    return trimmed.length > 0 ? trimmed : null;
+    return trimmed.length > 0 ? normalizeInternalCode(trimmed) : null;
   }
 }
+import { normalizeInternalCode } from '@repo/shared-types/internal-code';

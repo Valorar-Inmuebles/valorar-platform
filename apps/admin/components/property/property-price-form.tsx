@@ -1,29 +1,26 @@
 "use client";
 
-import { useEffect, useState, useTransition, type FormEvent } from "react";
+import { useEffect, useRef, useState, useTransition, type FormEvent } from "react";
 import { Button } from "@repo/ui/button";
-import {
-  ErrorMessage,
-  FormField,
-  HelperText,
-  Label,
-} from "@repo/ui/form-field";
+import { ErrorMessage, FormField, Label } from "@repo/ui/form-field";
 import { CurrencyInput } from "@repo/ui/currency-input";
-import { Input } from "@repo/ui/input";
-import { Select } from "@repo/ui/select";
+import { Select } from "@repo/ui/select";
+import { Input } from "@repo/ui/input";
 import { useToast } from "@repo/ui/toast";
 import {
   createPriceCommercializationClient,
   updatePriceCommercializationClient,
 } from "@/lib/api/commercialization-client";
 import type { AdminPropertyPrice } from "@/lib/api/types/property-price";
-import { CURRENCY_OPTIONS } from "@/lib/format/listing-labels";
+import { availablePriceCurrencies } from "@/lib/property/price-currencies";
+import { AdminValidatedField } from "@/components/shared/admin-validated-field";
+import { useFieldValidation } from "@/lib/ui/field-validation";
 import {
   emptyPriceFormValues,
   formValuesToCreatePayload,
   formValuesToUpdatePayload,
   priceToFormValues,
-  validatePriceFormValues,
+  validatePriceFields,
 } from "@/lib/property/price-form";
 import type { PropertyPriceFormValues } from "@/lib/api/types/property-price";
 import type { ListingPublishability } from "@/lib/property/publishability";
@@ -34,7 +31,8 @@ type PropertyPriceFormProps = {
   propertySlug?: string;
   mode: "create" | "edit";
   price?: AdminPropertyPrice;
-  isFirstPrice: boolean;
+  isFirstPrice: boolean;
+  availableCurrencies: ReturnType<typeof availablePriceCurrencies>;
   onSuccess: (
     prices: AdminPropertyPrice[],
     publishability: ListingPublishability,
@@ -48,7 +46,8 @@ export function PropertyPriceForm({
   propertySlug,
   mode,
   price,
-  isFirstPrice,
+  isFirstPrice,
+  availableCurrencies,
   onSuccess,
   onCancel,
 }: PropertyPriceFormProps) {
@@ -57,12 +56,16 @@ export function PropertyPriceForm({
     price ? priceToFormValues(price) : emptyPriceFormValues(),
   );
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransition] = useTransition();
+  const formRef = useRef<HTMLFormElement>(null);
+  const validation = useFieldValidation(() => validatePriceFields(values));
+  const resetValidation = validation.reset;
 
   useEffect(() => {
     setValues(price ? priceToFormValues(price) : emptyPriceFormValues());
-    setError(null);
-  }, [price, mode]);
+    setError(null);
+    resetValidation();
+  }, [price, mode, resetValidation]);
 
   const updateField = <K extends keyof PropertyPriceFormValues>(
     key: K,
@@ -75,11 +78,7 @@ export function PropertyPriceForm({
     event.preventDefault();
     setError(null);
 
-    const validationError = validatePriceFormValues(values);
-    if (validationError) {
-      setError(validationError);
-      return;
-    }
+    if (!validation.check(formRef.current)) return;
 
     startTransition(async () => {
       if (mode === "create") {
@@ -107,7 +106,7 @@ export function PropertyPriceForm({
         propertyId,
         listingId,
         price.id,
-        formValuesToUpdatePayload(values),
+        formValuesToUpdatePayload(values, price),
         propertySlug,
       );
 
@@ -123,8 +122,8 @@ export function PropertyPriceForm({
   };
 
   return (
-    <form id="property-price-form" onSubmit={handleSubmit} className="space-y-4">
-      <FormField>
+    <form ref={formRef} id="property-price-form" onSubmit={event => { event.stopPropagation(); handleSubmit(event); }} className="space-y-4" noValidate>
+      <AdminValidatedField name="amount" error={validation.errors.amount}>
         <Label required>Monto</Label>
         <CurrencyInput
           value={values.amount}
@@ -132,36 +131,16 @@ export function PropertyPriceForm({
           disabled={isPending}
           placeholder="0"
         />
-      </FormField>
-
-      <FormField>
-        <Label required>Moneda</Label>
-        <Select
-          value={values.currency || undefined}
-          onChange={(value) =>
-            updateField(
-              "currency",
-              value as PropertyPriceFormValues["currency"],
-            )
-          }
-          placeholder="Seleccionar moneda"
-          disabled={isPending}
-          options={[...CURRENCY_OPTIONS]}
-        />
-      </FormField>
-
-      <FormField>
-        <Label>Etiqueta</Label>
-        <Input
-          value={values.label}
-          onChange={(event) => updateField("label", event.target.value)}
-          disabled={isPending}
-          placeholder="Ej. Contado, Financiado"
-        />
-        <HelperText>
-          Opcional. Recomendado si hay varios precios en la misma moneda.
-        </HelperText>
-      </FormField>
+      </AdminValidatedField>
+
+      <AdminValidatedField name="currency" error={validation.errors.currency}><Label required>Moneda</Label>
+        <Select value={values.currency || undefined} onChange={value => updateField("currency", value as PropertyPriceFormValues["currency"])}
+          placeholder="Seleccionar moneda" disabled={isPending || mode === "edit"}
+          options={mode === "edit" ? [{ value: price!.currency, label: price!.currency }] : availableCurrencies} />
+      </AdminValidatedField>
+      <FormField><Label>Etiqueta del precio</Label>
+        <Input value={values.label} onChange={event => updateField("label", event.target.value)} disabled={isPending} />
+      </FormField>
 
       {mode === "create" && isFirstPrice ? (
         <p className="text-xs text-muted">

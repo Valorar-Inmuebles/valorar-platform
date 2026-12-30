@@ -6,6 +6,8 @@ import { Button } from "@repo/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@repo/ui/card";
 import { FormField, Label } from "@repo/ui/form-field";
 import { Input } from "@repo/ui/input";
+import { FilterBar } from "@repo/ui/filter-bar";
+import { Select } from "@repo/ui/select";
 import {
   SidePanel,
   SidePanelContent,
@@ -42,6 +44,9 @@ export function RentalConceptManager({
   const [slug, setSlug] = useState("");
   const [panelOpen, setPanelOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const visibleConcepts = concepts.filter(concept => concept.name.toLocaleLowerCase("es").includes(search.trim().toLocaleLowerCase("es")) && (!statusFilter || concept.isActive === (statusFilter === "active")));
   const submitting = useRef(false);
   const closePanel = () => {
     if (submitting.current) return;
@@ -88,6 +93,11 @@ export function RentalConceptManager({
 
   return (
     <>
+      <FilterBar className="admin-ui-toolbar mb-4" search={<Input type="search" aria-label="Buscar conceptos de alquiler" value={search} onChange={event => setSearch(event.target.value)} placeholder="Buscar concepto…" />}
+        filters={<div className="w-44"><Select value={statusFilter} options={[{ value: "", label: "Todos los estados" }, { value: "active", label: "Activos" }, { value: "inactive", label: "Inactivos" }]} onChange={setStatusFilter} /></div>}
+        activeFilters={[...(search ? [{ id: "search", label: `Búsqueda: ${search}`, onRemove: () => setSearch("") }] : []), ...(statusFilter ? [{ id: "status", label: statusFilter === "active" ? "Activos" : "Inactivos", onRemove: () => setStatusFilter("") }] : [])]}
+        onClearAll={search || statusFilter ? () => { setSearch(""); setStatusFilter(""); } : undefined} />
+      <p role="status" className="mb-2 text-sm text-muted">{visibleConcepts.length} de {concepts.length} conceptos</p>
       <Card>
         <CardHeader className="flex-wrap">
           <CardTitle>Catálogo de conceptos</CardTitle>
@@ -96,12 +106,12 @@ export function RentalConceptManager({
           </Button>
         </CardHeader>
         <CardContent className="space-y-2">
-          {concepts.length === 0 ? (
-            <p className="py-6 text-center text-sm text-muted">
-              Todavía no hay conceptos. Agregá el primero para comenzar.
+           {visibleConcepts.length === 0 ? (
+             <p className="py-6 text-center text-sm text-muted">
+               {concepts.length ? "No hay conceptos que coincidan con estos filtros." : "Todavía no hay conceptos. Agregá el primero para comenzar."}
             </p>
           ) : null}
-          {concepts.map((concept) => (
+           {visibleConcepts.map((concept) => (
             <div
               key={concept.id}
               className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border px-3 py-2"

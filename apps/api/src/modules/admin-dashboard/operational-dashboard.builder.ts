@@ -308,6 +308,7 @@ export function buildOperationalDashboard(
         imageCount: stats.imageCount,
         hasCoverImage: stats.hasCoverImage,
         listingStatus: listing.status,
+        publicationEnabled: listing.publicationEnabled,
         hasPrimaryPrice: input.primaryPriceListingIds.has(listing.id),
       });
 

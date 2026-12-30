@@ -30,28 +30,31 @@ describe('geocoding HTTP boundary', () => {
     expect(
       Reflect.getMetadata(
         PERMISSIONS_KEY,
-        Reflect.get(
-          PropertyLocationSearchController.prototype,
-          'create',
-        ) as object,
+        Reflect.get(PropertyLocationSearchController.prototype, 'create'),
       ),
     ).toEqual(['property.create']);
     expect(
       Reflect.getMetadata(
         PERMISSIONS_KEY,
-        Reflect.get(
-          PropertyLocationSearchController.prototype,
-          'edit',
-        ) as object,
+        Reflect.get(PropertyLocationSearchController.prototype, 'edit'),
       ),
     ).toEqual(['property.update.own', 'property.update.any']);
     expect(
       Reflect.getMetadata(
         PERMISSIONS_MODE_KEY,
-        Reflect.get(
-          PropertyLocationSearchController.prototype,
-          'edit',
-        ) as object,
+        Reflect.get(PropertyLocationSearchController.prototype, 'edit'),
+      ),
+    ).toBe('any');
+    expect(
+      Reflect.getMetadata(
+        PERMISSIONS_KEY,
+        Reflect.get(PropertyLocationSearchController.prototype, 'development'),
+      ),
+    ).toEqual(['development.create', 'development.update']);
+    expect(
+      Reflect.getMetadata(
+        PERMISSIONS_MODE_KEY,
+        Reflect.get(PropertyLocationSearchController.prototype, 'development'),
       ),
     ).toBe('any');
   });
@@ -94,5 +97,8 @@ describe('geocoding HTTP boundary', () => {
     expect(
       realdataAllowsRequest('POST', '/properties/id/location-search'),
     ).toBe(false);
+    expect(realdataAllowsRequest('POST', '/developments/location-search')).toBe(
+      false,
+    );
   });
 });

@@ -5,17 +5,22 @@ import { getPropertyTypeLabel } from "@/lib/format/property-labels";
 import { formatPropertyPriceLabel } from "@/lib/format/price";
 import type { PropertyExecutiveSnapshot } from "@/lib/property/property-executive";
 import { cn } from "@/lib/cn";
+import { PropertyPublicationAction } from "./property-publication-control";
 
 type PropertyExecutiveHeaderProps = {
   property: AdminProperty;
   snapshot: PropertyExecutiveSnapshot;
   className?: string;
+  canManageDeletion?: boolean;
+  canEdit?: boolean;
 };
 
 export function PropertyExecutiveHeader({
   property,
   snapshot,
   className,
+  canManageDeletion = false,
+  canEdit = false,
 }: PropertyExecutiveHeaderProps) {
   const updatedLabel = new Intl.DateTimeFormat("es-AR", {
     day: "2-digit",
@@ -73,7 +78,8 @@ export function PropertyExecutiveHeader({
           </Badge>
           <Badge
             variant={
-              snapshot.commercialLabel === "Publicada" ? "info" : "warning"
+              snapshot.commercialLabel === "Publicada" ? "info" :
+                snapshot.commercialLabel === "Lista para publicar" ? "success" : "warning"
             }
           >
             {snapshot.commercialLabel}
@@ -111,11 +117,15 @@ export function PropertyExecutiveHeader({
               </p>
             ) : null}
           </div>
-          <PropertyLifecycleActions
-            property={property}
-            activeListingsCount={snapshot.activeOperationsCount}
-            presentation="menu"
-          />
+          <div className="flex flex-wrap justify-end gap-2">
+            <PropertyPublicationAction propertyId={property.id} canEdit={canEdit} published={snapshot.commercialLabel === "Publicada"} />
+            <PropertyLifecycleActions
+              property={property}
+              activeListingsCount={snapshot.activeOperationsCount}
+              presentation="menu"
+              canManageDeletion={canManageDeletion}
+            />
+          </div>
         </div>
       </div>
     </section>

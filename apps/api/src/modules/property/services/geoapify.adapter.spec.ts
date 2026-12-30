@@ -31,7 +31,7 @@ describe('Geoapify adapter (no network)', () => {
     const fetch = jest.spyOn(global, 'fetch').mockResolvedValue(
       response({
         results: [
-          valid(),
+          valid({ postcode: 'S2000ABC' }),
           valid({ result_type: 'street' }),
           valid({ result_type: 'suburb' }),
           valid({ result_type: 'city' }),
@@ -50,6 +50,7 @@ describe('Geoapify adapter (no network)', () => {
       granularity: 'ADDRESS',
       bounds: { south: -32.96, west: -60.65, north: -32.95, east: -60.63 },
     });
+    expect(result.candidates[0]).not.toHaveProperty('postalCode');
     expect(result.candidates[1]).toMatchObject({
       granularity: 'STREET',
       warnings: ['Ubicación aproximada de la calle; verificá la altura.'],

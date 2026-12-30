@@ -22,6 +22,13 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { CurrentTenant } from '../../../common/decorators/current-tenant.decorator';
+import { CurrentUser } from '../../../common/decorators/current-user.decorator';
+import {
+  RequireAnyPermission,
+  RequirePermissions,
+} from '../../../common/decorators/require-permissions.decorator';
+import { PermissionsGuard } from '../../../common/guards/permissions.guard';
+import type { AuthenticatedUser } from '../../../common/types/authenticated-user.type';
 import { RequireTenant } from '../../../common/decorators/require-tenant.decorator';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { TenantGuard } from '../../auth/guards/tenant.guard';
@@ -31,7 +38,7 @@ import { ReplacePropertyFeatureAssignmentsDto } from '../dto/replace-property-fe
 import { PropertyFeatureAssignmentService } from '../services/property-feature-assignment.service';
 
 @ApiTags('Property Feature Assignments')
-@UseGuards(JwtAuthGuard, TenantGuard)
+@UseGuards(JwtAuthGuard, TenantGuard, PermissionsGuard)
 @RequireTenant()
 @Controller('properties/:propertyId/features')
 export class PropertyFeatureAssignmentController {
@@ -40,6 +47,7 @@ export class PropertyFeatureAssignmentController {
   ) {}
 
   @Get()
+  @RequirePermissions('property.read')
   @ApiOperation({ summary: 'List feature assignments for a property' })
   @ApiParam({ name: 'propertyId', type: String })
   @ApiOkResponse({
@@ -51,11 +59,13 @@ export class PropertyFeatureAssignmentController {
   findAll(
     @Param('propertyId') propertyId: string,
     @CurrentTenant() tenantId: string,
+    @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.assignmentService.findAll(propertyId, tenantId);
+    return this.assignmentService.findAll(propertyId, tenantId, user);
   }
 
   @Put()
+  @RequireAnyPermission('property.update.own', 'property.update.any')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Replace all feature assignments for a property',
@@ -78,11 +88,13 @@ export class PropertyFeatureAssignmentController {
     @Param('propertyId') propertyId: string,
     @CurrentTenant() tenantId: string,
     @Body() dto: ReplacePropertyFeatureAssignmentsDto,
+    @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.assignmentService.replaceAll(propertyId, tenantId, dto);
+    return this.assignmentService.replaceAll(propertyId, tenantId, dto, user);
   }
 
   @Post()
+  @RequireAnyPermission('property.update.own', 'property.update.any')
   @ApiOperation({ summary: 'Assign a single feature to a property' })
   @ApiParam({ name: 'propertyId', type: String })
   @ApiBody({ type: AssignPropertyFeatureDto })
@@ -101,11 +113,13 @@ export class PropertyFeatureAssignmentController {
     @Param('propertyId') propertyId: string,
     @CurrentTenant() tenantId: string,
     @Body() dto: AssignPropertyFeatureDto,
+    @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.assignmentService.assign(propertyId, tenantId, dto);
+    return this.assignmentService.assign(propertyId, tenantId, dto, user);
   }
 
   @Delete(':featureId')
+  @RequireAnyPermission('property.update.own', 'property.update.any')
   @ApiOperation({ summary: 'Remove a feature assignment from a property' })
   @ApiParam({ name: 'propertyId', type: String })
   @ApiParam({ name: 'featureId', type: String })
@@ -120,7 +134,13 @@ export class PropertyFeatureAssignmentController {
     @Param('propertyId') propertyId: string,
     @Param('featureId') featureId: string,
     @CurrentTenant() tenantId: string,
+    @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.assignmentService.unassign(propertyId, featureId, tenantId);
+    return this.assignmentService.unassign(
+      propertyId,
+      featureId,
+      tenantId,
+      user,
+    );
   }
 }

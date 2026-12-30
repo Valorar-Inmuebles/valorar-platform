@@ -95,7 +95,9 @@ describe("D2 explicit search and manual draft", () => {
     expect(state.search).not.toHaveBeenCalled();
     await click("Buscar ubicación");
     expect(state.search).toHaveBeenCalledExactlyOnceWith(address, undefined);
+    expect(state.map?.position).toEqual([-32.1234568, -60.7654322]);
     const selector = screen.getByRole("button", { name: "Ubicación sugerida" });
+    expect(selector.textContent).toContain("Santa Fe 123, Rosario");
     await click("Ubicación sugerida");
     expect(screen.getAllByRole("option")).toHaveLength(2);
     expect(
@@ -104,20 +106,20 @@ describe("D2 explicit search and manual draft", () => {
     expect(
       screen.getByRole("option", { name: "Santa Fe, Rosario" }),
     ).toBeTruthy();
-    expect(state.map?.position).toEqual([-34.1234567, -58.1234567]);
+    expect(state.map?.position).toEqual([-32.1234568, -60.7654322]);
     await act(async () =>
       fireEvent.mouseDown(
-        screen.getByRole("option", { name: "Santa Fe 123, Rosario" }),
+        screen.getByRole("option", { name: "Santa Fe, Rosario" }),
       ),
     );
-    expect(selector.textContent).toContain("Santa Fe 123, Rosario");
-    expect(screen.getByText("Precisión: Dirección")).toBeTruthy();
-    expect(state.map?.position).toEqual([-32.1234568, -60.7654322]);
+    expect(selector.textContent).toContain("Santa Fe, Rosario");
+    expect(screen.getByText(/Precisión:/)).toBeTruthy();
+    expect(state.map?.position).toEqual([-32.22, -60.66]);
     expect(confirm).not.toHaveBeenCalled();
     await click("Confirmar ubicación");
     expect(confirm).toHaveBeenCalledExactlyOnceWith({
-      latitude: "-32.1234568",
-      longitude: "-60.7654322",
+      latitude: "-32.2200000",
+      longitude: "-60.6600000",
     });
     expect(state.search).toHaveBeenCalledTimes(1);
   });
@@ -206,6 +208,14 @@ describe("D2 explicit search and manual draft", () => {
     expect(state.search).toHaveBeenCalledWith(address, "property-1");
     expect(screen.getByRole("alert").textContent).toContain("12 segundos");
     expect(state.map?.position).toEqual([-34.1234567, -58.1234567]);
+  });
+  it("confirms only coordinates even if a provider result includes a postcode", async () => {
+    state.search.mockResolvedValueOnce({ ok: true, result: { status: "RESULTS", candidates: [{ ...result.result.candidates[0], postalCode: "2000" }] } });
+    await click("Buscar ubicación");
+    await click("Ubicación sugerida");
+    await act(async () => fireEvent.mouseDown(screen.getByRole("option", { name: "Santa Fe 123, Rosario" })));
+    await click("Confirmar ubicación");
+    expect(confirm).toHaveBeenCalledExactlyOnceWith({ latitude: "-32.1234568", longitude: "-60.7654322" });
   });
   it.each([390, 1440])(
     "keeps search and suggested results accessible at %s (structural)",

@@ -250,6 +250,26 @@ describe('PropertyPublishabilityService', () => {
       expect(result[0]?.isAnyPublishable).toBe(true);
     });
 
+    it('does not publish an active property with images but no commercial operation', async () => {
+      propertyRepository.findMany.mockResolvedValue([
+        { id: 'property-1', slug: 'draft', isActive: true },
+      ]);
+      propertyListingRepository.findMany.mockResolvedValue([]);
+      propertyImageRepository.getStatsByPropertyIds.mockResolvedValue(
+        new Map([['property-1', { imageCount: 2, hasCoverImage: true }]]),
+      );
+      propertyPriceRepository.getListingIdsWithPrimaryPrice.mockResolvedValue(
+        new Set(),
+      );
+
+      const result = await service.summarizeForTenant('tenant-1');
+      expect(result[0]).toMatchObject({
+        statusVariant: 'commercial-draft',
+        isAnyPublishable: false,
+        publicUrl: null,
+      });
+    });
+
     it('returns commercial-draft when active but not publishable', async () => {
       propertyRepository.findMany.mockResolvedValue([
         {

@@ -1,6 +1,11 @@
-import { Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { Prisma } from '../../../../generated/prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { validateDevelopmentCatalogSelection } from '../../development/validation/catalog-assignment';
 
 export type DevelopmentFeatureAssignmentWithFeature =
   Prisma.DevelopmentFeatureAssignmentGetPayload<{
@@ -85,24 +90,62 @@ export class DevelopmentFeatureAssignmentRepository {
     developmentId: string,
     tenantId: string,
     items: ReplaceDevelopmentFeatureAssignmentItem[],
+    append = false,
   ): Promise<DevelopmentFeatureAssignmentWithFeature[]> {
     return this.prisma.$transaction(async (tx) => {
-      await tx.developmentFeatureAssignment.deleteMany({
+      const locked = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM "Development" WHERE id = ${developmentId} AND "tenantId" = ${tenantId} FOR UPDATE`;
+      if (!locked.length)
+        throw new NotFoundException('Emprendimiento no encontrado');
+      const previous = await tx.developmentFeatureAssignment.findMany({
         where: { developmentId, tenantId },
       });
-
-      if (items.length === 0) {
-        return [];
-      }
-
-      await tx.developmentFeatureAssignment.createMany({
-        data: items.map((item) => ({
-          tenantId,
-          developmentId,
-          featureId: item.featureId,
-          value: item.value ?? null,
-        })),
+      if (
+        append &&
+        previous.some((row) => row.featureId === items[0]?.featureId)
+      )
+        throw new BadRequestException('La característica ya está asignada');
+      const desired = append
+        ? [
+            ...previous.map((row) => ({
+              featureId: row.featureId,
+              value: row.value,
+            })),
+            ...items,
+          ]
+        : items;
+      const ids = desired.map((item) => item.featureId);
+      if (new Set(ids).size !== ids.length)
+        throw new BadRequestException('Características duplicadas');
+      const features = await tx.propertyFeature.findMany({
+        where: { id: { in: ids } },
+        include: { group: true, optionSet: true, applicability: true },
       });
+      if (features.length !== ids.length)
+        throw new BadRequestException('Característica inexistente');
+      const previousIds = new Set(previous.map((item) => item.featureId));
+      validateDevelopmentCatalogSelection(features, previousIds, 'DEVELOPMENT');
+      await tx.developmentFeatureAssignment.deleteMany({
+        where: { developmentId, tenantId, featureId: { notIn: ids } },
+      });
+      const added = desired.filter((item) => !previousIds.has(item.featureId));
+      if (added.length)
+        await tx.developmentFeatureAssignment.createMany({
+          data: added.map((item) => ({
+            tenantId,
+            developmentId,
+            featureId: item.featureId,
+            value: item.value ?? null,
+          })),
+        });
+      for (const item of desired) {
+        const old = previous.find((row) => row.featureId === item.featureId);
+        if (old && item.value !== undefined && item.value !== old.value)
+          await tx.developmentFeatureAssignment.update({
+            where: { id: old.id },
+            data: { value: item.value },
+          });
+      }
 
       return tx.developmentFeatureAssignment.findMany({
         where: { developmentId, tenantId },

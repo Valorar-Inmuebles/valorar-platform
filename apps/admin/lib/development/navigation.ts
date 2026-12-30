@@ -10,8 +10,6 @@ export const DEVELOPMENT_LIFECYCLE_LABELS: Record<
 
 export type DevelopmentSubNavTab =
   | "general"
-  | "comercializacion"
-  | "caracteristicas"
   | "imagenes"
   | "tipologias";
 
@@ -19,12 +17,6 @@ export function resolveDevelopmentSubNavTab(
   pathname: string,
   developmentId: string,
 ): DevelopmentSubNavTab {
-  if (pathname.includes("/comercializacion")) {
-    return "comercializacion";
-  }
-  if (pathname.includes("/caracteristicas")) {
-    return "caracteristicas";
-  }
   if (pathname.includes("/imagenes")) {
     return "imagenes";
   }
@@ -47,10 +39,6 @@ export function developmentSubNavHref(
   switch (tab) {
     case "general":
       return `/emprendimientos/${developmentId}`;
-    case "comercializacion":
-      return `/emprendimientos/${developmentId}/comercializacion`;
-    case "caracteristicas":
-      return `/emprendimientos/${developmentId}/caracteristicas`;
     case "imagenes":
       return `/emprendimientos/${developmentId}/imagenes`;
     case "tipologias":

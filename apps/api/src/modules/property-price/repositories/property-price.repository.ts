@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
 import { Prisma, PropertyPrice } from '../../../../generated/prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 
@@ -16,23 +16,47 @@ export class PropertyPriceRepository {
 
   createWithPrimaryHandling(
     data: CreatePropertyPriceData,
-    demoteOthers: boolean,
   ): Promise<PropertyPrice> {
-    if (!demoteOthers) {
-      return this.prisma.propertyPrice.create({ data });
-    }
-
-    return this.prisma.$transaction(async (tx) => {
-      await tx.propertyPrice.updateMany({
-        where: {
-          listingId: data.listingId,
-          tenantId: data.tenantId,
-        },
-        data: { isPrimary: false },
+    return this.prisma
+      .$transaction(async (tx) => {
+        // Serialize competing price inserts for the same tenant/listing before
+        // checking currency and determining which price becomes primary.
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${data.tenantId} || ':' || ${data.listingId}, 0))::text AS acquired`;
+        const existing = await tx.propertyPrice.findMany({
+          where: { tenantId: data.tenantId, listingId: data.listingId },
+          select: { currency: true },
+        });
+        if (existing.some((price) => price.currency === data.currency)) {
+          throw new ConflictException(
+            'Ya existe un precio en esta moneda para la comercialización.',
+          );
+        }
+        const isPrimary = existing.length === 0 || data.isPrimary === true;
+        if (isPrimary && existing.length > 0) {
+          await tx.propertyPrice.updateMany({
+            where: { listingId: data.listingId, tenantId: data.tenantId },
+            data: { isPrimary: false },
+          });
+        }
+        return tx.propertyPrice.create({ data: { ...data, isPrimary } });
+      })
+      .catch((error: unknown) => {
+        if (
+          error instanceof Prisma.PrismaClientKnownRequestError &&
+          error.code === 'P2002' &&
+          ((JSON.stringify(error.meta?.target) ?? '').includes(
+            'listingId_currency',
+          ) ||
+            (Array.isArray(error.meta?.target) &&
+              error.meta.target.includes('listingId') &&
+              error.meta.target.includes('currency')))
+        ) {
+          throw new ConflictException(
+            'Ya existe un precio en esta moneda para la comercialización.',
+          );
+        }
+        throw error;
       });
-
-      return tx.propertyPrice.create({ data });
-    });
   }
 
   findById(id: string, tenantId: string): Promise<PropertyPrice | null> {

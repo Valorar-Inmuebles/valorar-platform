@@ -5,6 +5,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev --port 3000",
+    "prebuild": "node ../../scripts/release-pre-04-vercel-config-check.mjs web",
     "build": "next build",
     "start": "next start",
     "lint": "eslint --max-warnings 0",
@@ -18,7 +19,7 @@
     "@repo/ui": "*",
     "leaflet": "^1.9.4",
     "lucide-react": "^1.24.0",
-    "next": "16.2.0",
+    "next": "16.5.3",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-leaflet": "^5.0.0"

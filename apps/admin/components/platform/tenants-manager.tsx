@@ -3,6 +3,9 @@
 import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { Button } from "@repo/ui/button";
+import { AdminTable, AdminTableState } from "@repo/ui/admin-table";
+import { FilterBar } from "@repo/ui/filter-bar";
+import { Select } from "@repo/ui/select";
 import { Badge } from "@repo/ui/badge";
 import { Card } from "@repo/ui/card";
 import {
@@ -58,10 +61,12 @@ export function TenantsManager({ tenants, stats }: TenantsManagerProps) {
   const [selectedTenant, setSelectedTenant] = useState<PlatformTenant | null>(null);
   const [slugTouched, setSlugTouched] = useState(false);
   const [isPending, startTransition] = useTransition();
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
 
   const sortedTenants = useMemo(
-    () => [...tenants].sort((a, b) => a.name.localeCompare(b.name, "es")),
-    [tenants],
+    () => tenants.filter(tenant => (!statusFilter || tenant.status === statusFilter) && `${tenant.name} ${tenant.slug}`.toLocaleLowerCase("es").includes(search.trim().toLocaleLowerCase("es"))).sort((a, b) => a.name.localeCompare(b.name, "es")),
+    [tenants, search, statusFilter],
   );
 
   function openCreate() {
@@ -186,15 +191,16 @@ export function TenantsManager({ tenants, stats }: TenantsManagerProps) {
         </Card>
       </div>
 
-      <div className="mb-4 flex justify-end">
-        <Button type="button" onClick={openCreate}>
-          Nueva inmobiliaria
-        </Button>
-      </div>
+       <FilterBar className="admin-ui-toolbar mb-4" search={<Input type="search" aria-label="Buscar inmobiliarias" placeholder="Buscar por nombre o identificador…" value={search} onChange={event => setSearch(event.target.value)} />}
+         filters={<div className="w-44"><Select value={statusFilter} options={[{ value: "", label: "Todos los estados" }, { value: "ACTIVE", label: "Activas" }, { value: "SUSPENDED", label: "Suspendidas" }]} onChange={setStatusFilter} /></div>}
+         actions={<Button type="button" onClick={openCreate}>Nueva inmobiliaria</Button>}
+         activeFilters={[...(search ? [{ id: "search", label: `Búsqueda: ${search}`, onRemove: () => setSearch("") }] : []), ...(statusFilter ? [{ id: "status", label: statusFilter === "ACTIVE" ? "Activas" : "Suspendidas", onRemove: () => setStatusFilter("") }] : [])]}
+         onClearAll={search || statusFilter ? () => { setSearch(""); setStatusFilter(""); } : undefined} />
+       <p role="status" className="mb-2 text-sm text-muted">{sortedTenants.length} de {tenants.length} inmobiliarias</p>
 
       <Card className="overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="min-w-full text-sm">
+           <AdminTable variant="integrated" className="admin-ui-table min-w-full">
             <thead className="border-b border-border bg-surface-alt/60 text-left text-xs uppercase tracking-wide text-muted">
               <tr>
                 <th className="px-4 py-3">Logo</th>
@@ -207,8 +213,9 @@ export function TenantsManager({ tenants, stats }: TenantsManagerProps) {
                 <th className="px-4 py-3" />
               </tr>
             </thead>
-            <tbody>
-              {sortedTenants.map((tenant) => (
+             <tbody>
+               {sortedTenants.length === 0 && <AdminTableState colSpan={8} state="empty" title={tenants.length ? "Sin resultados" : "Todavía no hay inmobiliarias"} description={tenants.length ? "No hay inmobiliarias que coincidan con estos filtros." : "Creá la primera inmobiliaria para empezar."} />}
+               {sortedTenants.map((tenant) => (
                 <tr key={tenant.id} className="border-b border-border/70">
                   <td className="px-4 py-3">
                     <UserAvatar
@@ -279,7 +286,7 @@ export function TenantsManager({ tenants, stats }: TenantsManagerProps) {
                 </tr>
               ))}
             </tbody>
-          </table>
+           </AdminTable>
         </div>
       </Card>
 

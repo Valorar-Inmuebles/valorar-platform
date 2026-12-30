@@ -6,6 +6,13 @@ import {
 import { IsBoolean, IsEnum, IsNumber, IsOptional, Min } from 'class-validator';
 
 export class UpdatePropertyListingDto {
+  @ApiPropertyOptional({
+    description: 'Explicitly publish or withdraw this operation on the web.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  publicationEnabled?: boolean;
+
   @ApiPropertyOptional({ enum: PropertyListingStatus })
   @IsOptional()
   @IsEnum(PropertyListingStatus)

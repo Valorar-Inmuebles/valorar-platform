@@ -1,0 +1,28 @@
+# GEO-07B.3 — catálogo operativo V2 (aplicado solo en Neon Development en GEO-07B.3-UTA-APPLY)
+
+**Decisión posterior GEO-07B.3-UTA:** UTA es la fuente principal de altas V2; el contrato vigente está en [`geo-v2-uta-import.md`](./geo-v2-uta-import.md). La migración aplicada en Development añade `Locality.legacyVisible=true` por defecto para conservar las lecturas V1 de los registros existentes; las altas UTA usan `false`. Las reglas de importación Georef siguientes son históricas y no fueron la ruta aplicada.
+
+Se conserva **una sola tabla `Locality`** y sus IDs, slugs y FKs existentes. La migración `202612170001_geographic_catalog_v2_operational` (aplicada únicamente en Neon Development) añade `Locality.catalogStatus` (`LEGACY_PENDING` por defecto para las 20.376 V1, `V2_SELECTABLE` para las altas UTA) y `legacyVisible` (true en V1, false en UTA); no realiza UPDATE de filas. `Locality.departmentId` permanece nullable. El CHECK exige un departamento para cualquier fila seleccionable; la FK compuesta GEO-07A ya valida provincia. `Locality(provinceId,slug)` continúa única: jamás se reescriben slugs V1.
+
+Para D02, se reemplaza **solo** la unicidad `(provinceId,name)` por `(provinceId,departmentId,name)` para adscripciones acreditadas y un índice único parcial `(provinceId,name) WHERE departmentId IS NULL` para las V1 sin departamento. Los nuevos homónimos en distintos departamentos requieren **prueba de identidad distinta y slug desambiguado**; el importador automático pone en revisión todos los homónimos provinciales incluso si difiere el departamento. Un índice parcial único `(departmentId,search)` para `V2_SELECTABLE` impide opciones V2 indistinguibles dentro de un departamento. `search` y `slug` de los 20.376 registros previos no cambian. Los índices parciales y CHECK están en SQL manual (no expresables en Prisma); conservarlos al generar futuras migraciones.
+
+Los endpoints V1 (`/geo/localities/search` y `/geo/provinces/:id/localities`) conservan filtros y forma de respuesta. Los endpoints nuevos `/geo/v2/provinces/:id/departments` y `/geo/v2/departments/:id/localities` ofrecen exclusivamente departamentos activos y localidades `V2_SELECTABLE` respectivamente, con filtro normalizado y límite; el segundo nunca devuelve legadas pendientes ni resuelve homónimos por `search`. CABA sigue representada como `Province` «Capital Federal», y `Neighborhood`/`SubNeighborhood` conservan sus padres; la UI dependiente de seis niveles corresponde a un gate posterior. Los consumidores legacy y el seed destructivo no se ejecutan ni se sustituyen aquí.
+
+## Importador
+
+`apps/api/scripts/import-georef-localities.ts` lee **solo** las 4.028 `localidades.json` Georef (hash fijo) y las 529 referencias de Department ya incorporadas; el código oficial es texto y la provincia se comprueba por pares Georef/ISO. UTA se usa como **indicio documental**: `apps/api/scripts/extract-uta-localities.py` proyecta el XLSX local verificado por SHA a `apps/api/resultados/geo-07b3-uta.json` con códigos preservados como cadenas; los prefijos UTA/CABA **no** son la numeración de comunas Georef. UTA no acredita identidad Valorar/Georef, no se importa como Locality y no determina parentescos. No se leen asentamientos ni parajes adicionales, OSM ni servicios externos durante el import.
+
+- `INSERT`: solo `Localidad simple` con ID oficial y padre válido, nombre/search/slug únicos entre V1, V2 y otros registros de la misma fuente por provincia. Nueva Locality bajo Department, `V2_SELECTABLE`, con nuevo CUID y referencia Georef `PENDING` con método `OFFICIAL_SOURCE_CREATED`; esto **no** acredita ninguna Locality V1. El registro externo conserva fuente, ID, versión y padre. No se inventa revisión global.
+- `REVIEW`: cualquier coincidencia nominal o slug con V1, categorías `Entidad`/`Componente`, homónimo de fuente o registro externo sin vínculo. Solo se puede crear referencia externa sin destino cuando se autorice `--apply`; jamás se asigna el CUID existente por nombre. El reporte enumera motivos.
+- `PROMOTE`: únicamente un CUID V1 **ya enlazado** al registro Georef con identidad `VERIFIED`, actor `SUPER_ADMIN` global activo, fecha/método/evidencia y `departmentId` acreditado coincidente. Actualiza solo `catalogStatus`, conservando ID/nombre/slug/FKs. Si no cumple, queda en revisión o bloqueado; no promueve los siete casos pendientes.
+- `SKIP`: misma versión de fuente ya vinculada inequívocamente a una Locality V2 bajo el mismo padre, nombre y slug; no modifica filas. `BLOCKED`: versión distinta, vínculo rechazado/contradictorio, ID fuente/territorio inválido; aborta íntegramente el lote.
+
+El dry-run usa wrapper Development, conexión de solo lectura y transacción repetible. `--apply` existe para gate futuro: requiere migración ya aplicada, identidad verificada del proyecto/branch/endpoint/base/esquema, replanificación dentro de una transacción `SERIALIZABLE`, y rollback si hay conflicto. **No ejecutar `--apply` en GEO-07B.3.** El script acepta `--report=...` solo en dry-run y nunca sobrescribe un reporte distinto. No borra/renombra registros, no toca Property/Development/RentalContract y no altera `departmentId` V1.
+
+```bash
+python apps/api/scripts/extract-uta-localities.py "C:/cursor/valorar-geo-lab/fuentes/uta/Listado de Localidades - 17-12-2026.xlsx" apps/api/resultados/geo-07b3-uta.json
+npm run db:dev:check -w api
+npm run db:dev:geo-localities -w api -- --source=C:/cursor/valorar-geo-lab/fuentes/georef --uta=resultados/geo-07b3-uta.json --report=resultados/geo-07b3-dryrun.json
+```
+
+La primera línea es necesaria solo si falta el JSON proyectado; el extractor rehúsa sobrescribirlo. El informe de ejecución y el NO-GO están en `docs/08-geo/geo-07b3-report.md`.

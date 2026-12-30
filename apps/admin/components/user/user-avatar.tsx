@@ -77,7 +77,6 @@ export function UserAvatar({
     <div
       className={`${SIZE_CLASSES[size]} flex shrink-0 items-center justify-center rounded-full font-semibold ring-1 ${colorClass} ${className}`}
       aria-label={name}
-      title={name}
     >
       {initials}
     </div>

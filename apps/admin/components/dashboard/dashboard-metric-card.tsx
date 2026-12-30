@@ -8,7 +8,7 @@ type DashboardMetricCardProps = {
   hint?: string;
   href?: string;
   icon?: ReactNode;
-  tone?: "default" | "success" | "warning" | "muted";
+  tone?: "default" | "success" | "warning" | "info" | "danger" | "muted";
   className?: string;
 };
 
@@ -24,28 +24,21 @@ export function DashboardMetricCard({
   const content = (
     <div
       className={cn(
-        "flex min-h-[5.25rem] flex-col justify-between gap-3 rounded-xl px-4 py-3.5 transition",
-        tone === "success" && "bg-emerald-50/70 ring-1 ring-emerald-200/60",
-        tone === "warning" && "bg-amber-50/70 ring-1 ring-amber-200/60",
-        tone === "muted" && "bg-zinc-50/90 ring-1 ring-border/50",
-        tone === "default" && "bg-white ring-1 ring-border/60",
-        href && "hover:ring-primary/30",
+        "admin-v2-metric flex min-h-28 flex-col justify-between gap-2 p-4 text-xs/relaxed transition-shadow",
         className,
       )}
     >
       <div className="flex items-start justify-between gap-3">
-        <p className="text-[10px] font-medium uppercase tracking-wide text-muted">
-          {label}
-        </p>
+        <p className="text-xs font-medium text-muted">{label}</p>
         {icon ? (
           <span
             aria-hidden
             className={cn(
-              "flex size-8 shrink-0 items-center justify-center rounded-lg",
-              tone === "success" && "bg-emerald-100/80 text-emerald-700",
-              tone === "warning" && "bg-amber-100/80 text-amber-700",
-              tone === "muted" && "bg-zinc-100 text-zinc-500",
-              tone === "default" && "bg-surface-alt text-brand-green/80",
+              "flex size-6 shrink-0 items-center justify-center rounded-md bg-surface-alt text-muted",
+              tone === "success" && "text-emerald-700",
+              tone === "warning" && "text-amber-700",
+              tone === "info" && "text-blue-700",
+              tone === "danger" && "text-red-700",
             )}
           >
             {icon}
@@ -53,10 +46,10 @@ export function DashboardMetricCard({
         ) : null}
       </div>
       <div>
-        <p className="text-2xl font-semibold tabular-nums tracking-tight text-foreground">
+        <p className="text-3xl font-semibold tabular-nums tracking-tight text-foreground">
           {value.toLocaleString("es-AR")}
         </p>
-        {hint ? <p className="mt-1 text-[11px] text-muted">{hint}</p> : null}
+        {hint ? <p className="mt-1 text-xs text-muted">{hint}</p> : null}
       </div>
     </div>
   );
@@ -66,7 +59,7 @@ export function DashboardMetricCard({
   }
 
   return (
-    <Link href={href} className="block">
+    <Link href={href} className="block rounded-lg">
       {content}
     </Link>
   );

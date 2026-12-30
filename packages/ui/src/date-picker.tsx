@@ -26,6 +26,7 @@ import {
   type DateOnlyParts,
 } from "./lib/date-only";
 import { cn } from "./lib/cn";
+import { Tooltip } from "./tooltip";
 
 const WEEKDAYS = ["Lu", "Ma", "Mi", "Ju", "Vi", "Sá", "Do"];
 
@@ -251,11 +252,11 @@ export function DatePicker({
           onBlur?.(event);
         }}
       />
-      <button
+      <Tooltip content={open ? "Cerrar calendario" : "Abrir calendario"}><button
         ref={calendarButtonRef}
         type="button"
         disabled={disabled}
-        aria-label="Abrir calendario"
+        aria-label={open ? "Cerrar calendario" : "Abrir calendario"}
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => {
@@ -264,7 +265,7 @@ export function DatePicker({
         className="absolute inset-y-0 right-0 flex w-9 items-center justify-center rounded-r-lg text-muted outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary/30 disabled:cursor-not-allowed disabled:opacity-50"
       >
         <CalendarIcon />
-      </button>
+      </button></Tooltip>
 
       {open && panelStyle
         ? createPortal(
@@ -287,7 +288,7 @@ export function DatePicker({
               className="rounded-xl border border-border bg-surface p-3 text-foreground shadow-xl"
             >
               <div className="mb-3 flex items-center justify-between">
-                <button
+                <Tooltip content="Mes anterior"><button
                   type="button"
                   aria-label="Mes anterior"
                   disabled={!canShowMonth(addMonths(visibleMonth, -1))}
@@ -295,11 +296,11 @@ export function DatePicker({
                   className="flex size-8 items-center justify-center rounded-md text-muted hover:bg-surface-alt hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:cursor-not-allowed disabled:opacity-30"
                 >
                   <Chevron direction="previous" />
-                </button>
+                </button></Tooltip>
                 <p aria-live="polite" className="text-sm font-semibold">
                   {monthLabel(visibleMonth)}
                 </p>
-                <button
+                <Tooltip content="Mes siguiente"><button
                   type="button"
                   aria-label="Mes siguiente"
                   disabled={!canShowMonth(addMonths(visibleMonth, 1))}
@@ -307,7 +308,7 @@ export function DatePicker({
                   className="flex size-8 items-center justify-center rounded-md text-muted hover:bg-surface-alt hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:cursor-not-allowed disabled:opacity-30"
                 >
                   <Chevron direction="next" />
-                </button>
+                </button></Tooltip>
               </div>
               <div className="grid grid-cols-7" aria-hidden="true">
                 {WEEKDAYS.map((weekday) => (

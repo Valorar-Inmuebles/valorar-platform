@@ -1,5 +1,10 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  INTERNAL_CODE_PATTERN,
+  normalizeInternalCode,
+} from '@repo/shared-types/internal-code';
+import { Transform } from 'class-transformer';
+import {
   DevelopmentStatus,
   GeocodeAccuracy,
   GeocodeSource,
@@ -51,7 +56,15 @@ export class CreateDevelopmentDto {
 
   @ApiPropertyOptional()
   @IsOptional()
+  @ValidateIf((_dto, value: unknown) => value !== '')
   @IsString()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? normalizeInternalCode(value) : value,
+  )
+  @Matches(INTERNAL_CODE_PATTERN, {
+    message:
+      'internalCode only accepts A-Z, 0-9, hyphen, period and underscore; no spaces or accents',
+  })
   internalCode?: string;
 
   @ApiPropertyOptional({ default: true })
@@ -93,12 +106,22 @@ export class CreateDevelopmentDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  departmentId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
   localityId?: string;
 
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
   neighborhoodId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  subNeighborhoodId?: string;
 
   @ApiPropertyOptional()
   @IsOptional()

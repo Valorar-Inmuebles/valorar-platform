@@ -1,491 +1,182 @@
 "use client";
 
-import Link from "next/link";
-
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-
 import { useCallback, useEffect, useState, useTransition } from "react";
-
 import { Button } from "@repo/ui/button";
-
-import { Badge } from "@repo/ui/badge";
-
-import { Card, CardContent } from "@repo/ui/card";
-
+import { ErrorMessage } from "@repo/ui/form-field";
 import { ConfirmModal } from "@repo/ui/modal";
-
+import { SidePanel, SidePanelContent, SidePanelDescription, SidePanelFooter, SidePanelHeader, SidePanelTitle } from "@repo/ui/side-panel";
 import { useToast } from "@repo/ui/toast";
-
-import { PropertyListingCommercialPanel } from "@/components/property/property-listing-commercial-panel";
-
-import { PropertyListingStatusBadge } from "@/components/property/property-listing-status-badge";
-
+import { PropertyCommercialDraftFields } from "./property-commercial-draft-fields";
+import { PropertyCommercialCard, PropertyCommercialSection } from "./property-commercial-card";
+import { PropertyInfoState } from "./property-info-state";
+import { PropertyListingCommercialPanel } from "./property-listing-commercial-panel";
+import { PropertyListingRequirements } from "./property-publishability-panel";
 import { closeListingCommercializationClient } from "@/lib/api/commercialization-client";
-
+import { createPropertyListingAction, updatePropertyListingAction } from "@/lib/api/property-listing-actions";
+import { createPropertyPriceAction } from "@/lib/api/property-price-actions";
 import type { AdminPropertyListing } from "@/lib/api/types/property-listing";
-import {
-  listingPublicationAction,
-  type ListingActivationFacts,
-} from "@/lib/property/listing-activation";
-
 import type { AdminPropertyPrice } from "@/lib/api/types/property-price";
-
-import {
-  formatOtherPrices,
-  summarizeListingPrices,
-} from "@/lib/property/commercialization";
-
-import {
-  applyListingMutation,
-  applyListingPricesMutation,
-} from "@/lib/property/commercialization-state";
-
+import { emptyCommercialDraft, initialListingStatusTransitions, validateCommercialDraft, type CommercialDraft } from "@/lib/property/commercial-drafts";
+import { formValuesToCreatePayload as listingCreatePayload } from "@/lib/property/listing-form";
+import { formValuesToCreatePayload as priceCreatePayload } from "@/lib/property/price-form";
+import { type ListingActivationFacts } from "@/lib/property/listing-activation";
+import { formatOtherPrices, summarizeListingPrices } from "@/lib/property/commercialization";
+import { applyListingMutation, applyListingPricesMutation } from "@/lib/property/commercialization-state";
 import type { ListingPublishability } from "@/lib/property/publishability";
-
-import {
-  getListingStatusLabel,
-  getListingTypeLabel,
-} from "@/lib/format/listing-labels";
-
+import { getListingStatusLabel, getListingTypeLabel } from "@/lib/format/listing-labels";
 import { formatPrice } from "@/lib/format/price";
+import { focusInvalidField } from "@/lib/ui/field-validation";
 
-import { cn } from "@/lib/cn";
-
-type PropertyCommercializationViewProps = {
+type Props = {
   canEdit: boolean;
   activationFacts: ListingActivationFacts;
-
   propertyId: string;
-
   propertySlug: string;
-
   listings: AdminPropertyListing[];
-
   pricesByListingId: Record<string, AdminPropertyPrice[]>;
-
   publishabilityByListingId: Record<string, ListingPublishability>;
 };
 
-export function PropertyCommercializationView({
-  canEdit,
-  activationFacts,
-
-  propertyId,
-
-  propertySlug,
-
-  listings: initialListings,
-
-  pricesByListingId: initialPricesByListingId,
-
-  publishabilityByListingId: initialPublishabilityByListingId,
-}: PropertyCommercializationViewProps) {
+export function PropertyCommercializationView({ canEdit, activationFacts, propertyId, propertySlug, listings: initialListings, pricesByListingId: initialPrices, publishabilityByListingId: initialPublishability }: Props) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-
   const { toast } = useToast();
-
   const [listings, setListings] = useState(initialListings);
+  const [pricesByListingId, setPricesByListingId] = useState(initialPrices);
+  const [publishabilityByListingId, setPublishabilityByListingId] = useState(initialPublishability);
+  const [closeTarget, setCloseTarget] = useState<AdminPropertyListing | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [draft, setDraft] = useState(() => emptyCommercialDraft("new"));
+  const [createError, setCreateError] = useState("");
+  const [pending, startTransition] = useTransition();
 
-  const [pricesByListingId, setPricesByListingId] = useState(
-    initialPricesByListingId,
-  );
-
-  const [publishabilityByListingId, setPublishabilityByListingId] = useState(
-    initialPublishabilityByListingId,
-  );
-
-  const [closeTarget, setCloseTarget] = useState<AdminPropertyListing | null>(
-    null,
-  );
-
-  const [pendingId, setPendingId] = useState<string | null>(null);
-  const [publicationIntent, setPublicationIntent] = useState<
-    "ACTIVE" | "PAUSED" | undefined
-  >();
-
-  const [isPending, startTransition] = useTransition();
-
+  useEffect(() => { setListings(initialListings); setPricesByListingId(initialPrices); setPublishabilityByListingId(initialPublishability); }, [initialListings, initialPrices, initialPublishability]);
   useEffect(() => {
-    setListings(initialListings);
-
-    setPricesByListingId(initialPricesByListingId);
-
-    setPublishabilityByListingId(initialPublishabilityByListingId);
-  }, [
-    initialListings,
-
-    initialPricesByListingId,
-
-    initialPublishabilityByListingId,
-  ]);
-
-  const editId = searchParams.get("edit");
-
-  const editingListing = editId
-    ? listings.find((listing) => listing.id === editId)
-    : null;
-
-  const buildSearchHref = useCallback(
-    (nextEditId: string | null) => {
+    if (searchParams.get("addCommercialization") === "1" && canEdit && listings.length < 3) setCreateOpen(true);
+  }, [searchParams, canEdit, listings.length]);
+  const closeCreate = () => {
+    setCreateOpen(false);
+    if (searchParams.get("addCommercialization") === "1") {
       const params = new URLSearchParams(searchParams.toString());
-
-      if (nextEditId) {
-        params.set("edit", nextEditId);
-      } else {
-        params.delete("edit");
-      }
-
-      const query = params.toString();
-
-      return query ? `${pathname}?${query}` : pathname;
-    },
-
-    [pathname, searchParams],
-  );
-
-  const openEdit = useCallback(
-    (listingId: string) => {
-      setPublicationIntent(undefined);
-      window.history.replaceState(null, "", buildSearchHref(listingId));
-    },
-
-    [buildSearchHref],
-  );
-
-  const closeEdit = useCallback(() => {
-    setPublicationIntent(undefined);
-    window.history.replaceState(null, "", buildSearchHref(null));
-  }, [buildSearchHref]);
-
-  const handleListingUpdated = useCallback(
-    (listing: AdminPropertyListing, publishability: ListingPublishability) => {
-      const next = applyListingMutation(
-        listings,
-
-        publishabilityByListingId,
-
-        listing,
-
-        publishability,
-      );
-
-      setListings(next.listings);
-
-      setPublishabilityByListingId(next.publishabilityByListingId);
-    },
-
-    [listings, publishabilityByListingId],
-  );
-
-  const handlePricesUpdated = useCallback(
-    (
-      listingId: string,
-
-      prices: AdminPropertyPrice[],
-
-      publishability: ListingPublishability,
-      refresh = false,
-    ) => {
-      const next = applyListingPricesMutation(
-        pricesByListingId,
-
-        publishabilityByListingId,
-
-        listingId,
-
-        prices,
-
-        publishability,
-      );
-
-      setPricesByListingId(next.pricesByListingId);
-
-      setPublishabilityByListingId(next.publishabilityByListingId);
-
-      if (refresh) router.refresh();
-    },
-
-    [pricesByListingId, publishabilityByListingId, router],
-  );
-
-  const handleListingSaved = useCallback(
-    (listing: AdminPropertyListing, publishability: ListingPublishability) => {
-      handleListingUpdated(listing, publishability);
-
-      closeEdit();
-      router.refresh();
-    },
-
-    [closeEdit, handleListingUpdated, router],
-  );
-
-  const handlePricesSaved = useCallback(
-    (
-      listingId: string,
-
-      prices: AdminPropertyPrice[],
-
-      publishability: ListingPublishability,
-    ) => {
-      handlePricesUpdated(listingId, prices, publishability);
-
-      closeEdit();
-      router.refresh();
-    },
-
-    [closeEdit, handlePricesUpdated, router],
-  );
-
-  const handleClose = () => {
-    if (!closeTarget) return;
-
-    setPendingId(closeTarget.id);
-
+      params.delete("addCommercialization");
+      window.history.replaceState(null, "", `${pathname}${params.size ? `?${params}` : ""}${window.location.hash}`);
+    }
+  };
+  const editingListing = listings.find(listing => listing.id === searchParams.get("edit"));
+  const editHref = useCallback((id: string | null) => {
+    const params = new URLSearchParams(searchParams.toString());
+    if (id) params.set("edit", id); else params.delete("edit");
+    return `${pathname}${params.size ? `?${params}` : ""}`;
+  }, [pathname, searchParams]);
+  const openEdit = (listing: AdminPropertyListing) => {
+    window.history.replaceState(null, "", editHref(listing.id));
+  };
+  const closeEdit = () => { window.history.replaceState(null, "", editHref(null)); };
+  const listingSaved = (listing: AdminPropertyListing, publishability: ListingPublishability) => {
+    const next = applyListingMutation(listings, publishabilityByListingId, listing, publishability);
+    setListings(next.listings);
+    setPublishabilityByListingId(next.publishabilityByListingId);
+    router.refresh();
+  };
+  const pricesSaved = (listingId: string, prices: AdminPropertyPrice[], publishability: ListingPublishability, refresh = false) => {
+    const next = applyListingPricesMutation(pricesByListingId, publishabilityByListingId, listingId, prices, publishability);
+    setPricesByListingId(next.pricesByListingId);
+    setPublishabilityByListingId(next.publishabilityByListingId);
+    if (refresh) router.refresh();
+  };
+  const confirmCreate = (selectedDraft: CommercialDraft) => {
+    const message = validateCommercialDraft(selectedDraft, activationFacts);
+    if (message) { setCreateError(message); return; }
+    if (listings.some(listing => listing.listingType === selectedDraft.values.listingType)) {
+      setCreateError("Ya existe una operación de este tipo. Editala desde su card.");
+      requestAnimationFrame(() => {
+        const control = document.getElementById("field-listingType");
+        if (control) focusInvalidField(control);
+      });
+      return;
+    }
+    setCreateError("");
     startTransition(async () => {
-      const result = await closeListingCommercializationClient(
-        propertyId,
-
-        closeTarget.id,
-
-        propertySlug,
-      );
-
-      setPendingId(null);
-
-      setCloseTarget(null);
-
-      if (!result.ok) {
-        toast.error(result.error);
-
+      const result = await createPropertyListingAction(propertyId, listingCreatePayload(selectedDraft.values), propertySlug);
+      if (!result.ok || !result.id) {
+        const error = result.ok ? "La operación se creó pero no se recibió su identificador. Recargá antes de volver a intentar." : result.error;
+        if (result.ok) { toast.error(error); closeCreate(); router.refresh(); } else setCreateError(error);
         return;
       }
-
-      handleListingUpdated(result.listing, result.publishability);
+      for (const price of selectedDraft.prices) {
+        const priceResult = await createPropertyPriceAction(propertyId, result.id, priceCreatePayload(price), propertySlug);
+        if (!priceResult.ok) {
+          toast.error(`La operación se creó, pero no se guardaron todos los precios: ${priceResult.error}`);
+          closeCreate();
+          router.refresh();
+          return;
+        }
+      }
+      for (const status of initialListingStatusTransitions(selectedDraft.values.status)) {
+        const statusResult = await updatePropertyListingAction(propertyId, result.id, { status }, propertySlug);
+        if (!statusResult.ok) {
+          toast.error(`La operación se creó, pero no se pudo guardar el estado: ${statusResult.error}`);
+          closeCreate();
+          router.refresh();
+          return;
+        }
+      }
+      closeCreate();
+      setDraft(emptyCommercialDraft("new"));
+      toast.success("Comercialización agregada como borrador.");
       router.refresh();
-
+    });
+  };
+  const confirmClose = () => {
+    if (!closeTarget) return;
+    const target = closeTarget;
+    startTransition(async () => {
+      const result = await closeListingCommercializationClient(propertyId, target.id, propertySlug);
+      setCloseTarget(null);
+      if (!result.ok) { toast.error(result.error); return; }
+      listingSaved(result.listing, result.publishability);
       toast.success("Operación cerrada correctamente.");
     });
   };
 
-  return (
-    <>
-      <Card>
-        <CardContent className="p-0">
-          <div className="overflow-x-auto">
-            <table className="min-w-full text-sm">
-              <thead>
-                <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted">
-                  <th className="px-4 py-3 font-medium">Operación</th>
+  const orderedListings = [...listings].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+  return <>
+    <PropertyCommercialSection disabled={pending || listings.length >= 3}
+      onAdd={canEdit ? () => { setDraft(emptyCommercialDraft("new")); setCreateError(""); setCreateOpen(true); } : undefined}>
+      {orderedListings.length === 0
+        ? <PropertyInfoState>Sin comercializaciones.</PropertyInfoState>
+        : <div className="space-y-3">{orderedListings.map(listing => {
+            const prices = pricesByListingId[listing.id] ?? [];
+            const summary = summarizeListingPrices(prices);
+            const publishability = publishabilityByListingId[listing.id];
+            return <PropertyCommercialCard key={listing.id}
+              listingType={listing.listingType} status={listing.status}
+              primaryPrice={summary.primary ? formatPrice(summary.primary.amount, summary.primary.currency) : "Consultar precio"}
+              count={summary.count} otherPrices={summary.count > 1 ? formatOtherPrices(prices) : undefined}
+              isFeatured={listing.isFeatured} publicationEnabled={listing.publicationEnabled}
+              visible={publishability?.isPublishable === true} publicWebUrl={publishability?.publicWebUrl ?? undefined}
+              requirements={listing.publicationEnabled && publishability && <PropertyListingRequirements listing={publishability} propertyId={propertyId} />}
+              disabled={pending}
+              onEdit={canEdit ? () => openEdit(listing) : undefined}
+              items={canEdit ? [
+                { id: "publication", label: listing.publicationEnabled ? "Retirar publicación" : "Publicar",
+                  disabled: !listing.publicationEnabled && !["ACTIVE", "RESERVED", "CLOSED"].includes(listing.status),
+                  onSelect: () => openEdit(listing) },
+                ...listing.status === "CLOSED" ? [] : [{ id: "close", label: "Cerrar operación", destructive: true, onSelect: () => setCloseTarget(listing) }],
+              ] : undefined} />;
+          })}</div>}
+    </PropertyCommercialSection>
 
-                  <th className="px-4 py-3 font-medium">Estado</th>
+    {canEdit && editingListing && <PropertyListingCommercialPanel open onClose={closeEdit} propertyId={propertyId} propertySlug={propertySlug} listing={editingListing} activationFacts={activationFacts} prices={pricesByListingId[editingListing.id] ?? []} onListingSaved={(listing, publishability) => { listingSaved(listing, publishability); closeEdit(); }} onPricesUpdated={pricesSaved} onPricesSaved={(id, prices, publishability) => { pricesSaved(id, prices, publishability, true); closeEdit(); }} />}
 
-                  <th className="px-4 py-3 font-medium">Precio principal</th>
-
-                  <th className="px-4 py-3 font-medium">Moneda</th>
-
-                  <th className="px-4 py-3 font-medium">Otros precios</th>
-
-                  <th className="px-4 py-3 font-medium">Visible Web</th>
-
-                  <th className="px-4 py-3 font-medium">Destacada</th>
-
-                  <th className="px-4 py-3 font-medium text-right">Acciones</th>
-                </tr>
-              </thead>
-
-              <tbody>
-                {listings.map((listing) => {
-                  const prices = pricesByListingId[listing.id] ?? [];
-
-                  const summary = summarizeListingPrices(prices);
-
-                  const publishability = publishabilityByListingId[listing.id];
-
-                  return (
-                    <tr
-                      key={listing.id}
-                      className="border-b border-border last:border-b-0 hover:bg-surface-alt"
-                    >
-                      <td className="px-4 py-3">
-                        <button
-                          type="button"
-                          onClick={() => openEdit(listing.id)}
-                          disabled={!canEdit || isPending}
-                          className="font-medium text-foreground hover:text-primary"
-                        >
-                          {getListingTypeLabel(listing.listingType)}
-                        </button>
-
-                        {summary.count > 0 ? (
-                          <p className="mt-0.5 text-xs text-muted">
-                            {summary.count}{" "}
-                            {summary.count === 1 ? "precio" : "precios"}
-                          </p>
-                        ) : null}
-                      </td>
-
-                      <td className="px-4 py-3">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <PropertyListingStatusBadge
-                            status={listing.status}
-                            listingType={listing.listingType}
-                          />
-
-                          {listing.status === "ACTIVE" &&
-                          publishability &&
-                          !publishability.isPublishable ? (
-                            <Badge variant="warning">Activa (no visible)</Badge>
-                          ) : null}
-                        </div>
-                      </td>
-
-                      <td className="px-4 py-3 font-medium text-foreground">
-                        {summary.primary
-                          ? formatPrice(
-                              summary.primary.amount,
-                              summary.primary.currency,
-                            )
-                          : "Consultar precio"}
-                      </td>
-
-                      <td className="px-4 py-3 text-muted">
-                        {summary.primary?.currency ?? "—"}
-                      </td>
-
-                      <td className="px-4 py-3 text-muted">
-                        {formatOtherPrices(prices)}
-                      </td>
-
-                      <td className="px-4 py-3">
-                        {publishability ? (
-                          <div className="flex flex-col gap-1">
-                            <Badge
-                              variant={
-                                publishability.isPublishable
-                                  ? "success"
-                                  : "neutral"
-                              }
-                            >
-                              {publishability.isPublishable
-                                ? "Visible"
-                                : "No publicable"}
-                            </Badge>
-
-                            {publishability.publicWebUrl ? (
-                              <Link
-                                href={publishability.publicWebUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="text-xs font-medium text-primary underline-offset-2 hover:underline"
-                              >
-                                Ver en web
-                              </Link>
-                            ) : null}
-                          </div>
-                        ) : (
-                          <span className="text-muted">—</span>
-                        )}
-                      </td>
-
-                      <td className="px-4 py-3 text-muted">
-                        {listing.isFeatured ? "Sí" : "No"}
-                      </td>
-
-                      <td className="px-4 py-3">
-                        <div className="flex flex-wrap justify-end gap-2">
-                          {canEdit &&
-                          listingPublicationAction(listing.status) ? (
-                            <Button
-                              size="sm"
-                              disabled={isPending}
-                              onClick={() => {
-                                openEdit(listing.id);
-                                setPublicationIntent(
-                                  listingPublicationAction(listing.status)!
-                                    .status,
-                                );
-                              }}
-                            >
-                              {listingPublicationAction(listing.status)!.label}
-                            </Button>
-                          ) : null}
-
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            onClick={() => openEdit(listing.id)}
-                            disabled={!canEdit || isPending}
-                          >
-                            Editar
-                          </Button>
-
-                          <Button
-                            variant="outline-secondary"
-                            size="sm"
-                            disabled={
-                              !canEdit ||
-                              listing.status === "CLOSED" ||
-                              isPending
-                            }
-                            onClick={() => setCloseTarget(listing)}
-                            className={cn(
-                              listing.status === "CLOSED" && "opacity-50",
-                            )}
-                          >
-                            Cerrar
-                          </Button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </CardContent>
-      </Card>
-
-      {canEdit && editingListing ? (
-        <PropertyListingCommercialPanel
-          open
-          onClose={closeEdit}
-          propertyId={propertyId}
-          propertySlug={propertySlug}
-          listing={editingListing}
-          activationFacts={activationFacts}
-          initialStatus={publicationIntent}
-          prices={pricesByListingId[editingListing.id] ?? []}
-          onListingSaved={handleListingSaved}
-          onPricesUpdated={handlePricesUpdated}
-          onPricesSaved={handlePricesSaved}
-        />
-      ) : null}
-
-      <ConfirmModal
-        open={closeTarget != null}
-        onClose={() => setCloseTarget(null)}
-        onConfirm={handleClose}
-        title="Cerrar operación"
-        description={
-          closeTarget ? (
-            <>
-              ¿Cerrar la operación de{" "}
-              <strong>{getListingTypeLabel(closeTarget.listingType)}</strong>?
-              Pasará a estado{" "}
-              {getListingStatusLabel(
-                "CLOSED",
-                closeTarget.listingType,
-              ).toLowerCase()}
-              .
-            </>
-          ) : null
-        }
-        confirmLabel="Cerrar"
-        cancelLabel="Cancelar"
-        loading={isPending && pendingId === closeTarget?.id}
-      />
-    </>
-  );
+    <SidePanel open={createOpen} onClose={() => !pending && closeCreate()} width="lg"><SidePanelHeader><SidePanelTitle>Agregar comercialización</SidePanelTitle><SidePanelDescription>Se crea como borrador. Podés configurar precios ahora o después.</SidePanelDescription></SidePanelHeader>
+      <SidePanelContent><PropertyCommercialDraftFields draft={draft} onChange={next => { setCreateError(""); setDraft(next); }} onSubmit={() => confirmCreate(draft)} disabled={pending}
+        typeError={createError.includes("Ya existe una operación") ? createError : undefined} />
+        {createError && !createError.includes("Ya existe una operación") && <ErrorMessage>{createError}</ErrorMessage>}</SidePanelContent>
+      <SidePanelFooter><Button type="button" variant="secondary" onClick={closeCreate} disabled={pending}>Cancelar</Button><Button type="submit" form="commercial-draft-form" loading={pending}>Confirmar</Button></SidePanelFooter>
+    </SidePanel>
+    <ConfirmModal open={closeTarget != null} onClose={() => setCloseTarget(null)} onConfirm={confirmClose} title="Cerrar operación" description={closeTarget ? <>¿Cerrar la operación de <strong>{getListingTypeLabel(closeTarget.listingType)}</strong>? Pasará a estado {getListingStatusLabel("CLOSED", closeTarget.listingType).toLowerCase()}.</> : null} confirmLabel="Cerrar" cancelLabel="Cancelar" loading={pending} />
+  </>;
 }

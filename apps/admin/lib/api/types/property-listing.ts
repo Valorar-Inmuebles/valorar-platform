@@ -4,6 +4,7 @@ export type PropertyListingStatus =
   | "DRAFT"
   | "ACTIVE"
   | "PAUSED"
+  | "SUSPENDED"
   | "RESERVED"
   | "CLOSED";
 
@@ -15,6 +16,8 @@ export type AdminPropertyListing = {
   propertyId: string;
   listingType: PropertyListingType;
   status: PropertyListingStatus;
+  publicationEnabled: boolean;
+  publicationDecidedAt: string | null;
   expensesAmount: number | null;
   expensesCurrency: ListingCurrency | null;
   isFeatured: boolean;
@@ -32,6 +35,7 @@ export type CreatePropertyListingPayload = {
 };
 
 export type UpdatePropertyListingPayload = {
+  publicationEnabled?: boolean;
   status?: PropertyListingStatus;
   expensesAmount?: number;
   expensesCurrency?: ListingCurrency;
@@ -44,4 +48,5 @@ export type PropertyListingFormValues = {
   expensesCurrency: ListingCurrency | "";
   isFeatured: boolean;
   status: PropertyListingStatus | "";
+  publicationEnabled: boolean;
 };

@@ -13,6 +13,8 @@ export type AdminDevelopment = {
   description: string;
   status: DevelopmentStatus | null;
   isActive: boolean;
+  publicationEnabled?: boolean;
+  publicationDecidedAt?: string | null;
   street: string | null;
   streetNumber: string | null;
   neighborhood: string | null;
@@ -23,6 +25,7 @@ export type AdminDevelopment = {
   provinceId: string | null;
   localityId: string | null;
   neighborhoodId: string | null;
+  subNeighborhoodId?: string | null;
   provinceName: string | null;
   localityName: string | null;
   neighborhoodName: string | null;
@@ -55,8 +58,10 @@ export type CreateDevelopmentPayload = {
   city?: string;
   countryId?: string;
   provinceId?: string;
+  departmentId?: string;
   localityId?: string;
   neighborhoodId?: string | null;
+  subNeighborhoodId?: string | null;
   province?: string;
   country?: string;
   postalCode?: string;
@@ -91,8 +96,11 @@ export type DevelopmentFormValues = {
   province: string;
   countryId: string;
   provinceId: string;
+  departmentId: string;
+  departmentName: string;
   localityId: string;
   neighborhoodId: string;
+  subNeighborhoodId: string;
   provinceName: string;
   localityName: string;
   neighborhoodName: string;

@@ -1,9 +1,16 @@
 "use client";
+import { AdminCheckbox } from "@/components/shared/admin-checkbox";
+import { AdminTable, AdminTableState } from "@repo/ui/admin-table";
+import { FilterBar } from "@repo/ui/filter-bar";
+import { Select } from "@repo/ui/select";
 
 import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@repo/ui/button";
+import { SystemIcon } from "@repo/icons";
+import { DropdownMenu } from "@repo/ui/dropdown-menu";
+import { AdminIconButton } from "@/components/shared/admin-icon-button";
 import { Badge, type BadgeVariant } from "@repo/ui/badge";
 import { Card } from "@repo/ui/card";
 import { ConfirmModal } from "@repo/ui/modal";
@@ -102,6 +109,16 @@ export function UsersManager({
     "deactivate" | "reactivate" | "delete" | null
   >(null);
   const [isPending, startTransition] = useTransition();
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [roleFilter, setRoleFilter] = useState("");
+  const [role, setRole] = useState<PlatformRole>("AGENT");
+  const visibleUsers = useMemo(() => users.filter(user => {
+    const term = search.trim().toLocaleLowerCase("es");
+    return (!term || `${user.name} ${user.email}`.toLocaleLowerCase("es").includes(term)) &&
+      (!statusFilter || user.isActive === (statusFilter === "active")) &&
+      (!roleFilter || user.role === roleFilter);
+  }), [users, search, statusFilter, roleFilter]);
 
   const canCreate = sessionHasPermission(sessionUser, "user.create");
   const canUpdate = sessionHasPermission(sessionUser, "user.update");
@@ -120,11 +137,13 @@ export function UsersManager({
   );
 
   function openCreate() {
+    setRole("AGENT");
     setSelectedUser(null);
     setPanelMode("create");
   }
 
   function openEdit(user: AdminUser) {
+    setRole(user.role as PlatformRole);
     setSelectedUser(user);
     setPanelMode("edit");
   }
@@ -240,7 +259,7 @@ export function UsersManager({
       lastName: String(form.get("lastName") ?? "").trim(),
       email: String(form.get("email") ?? "").trim(),
       phone: String(form.get("phone") ?? "").trim() || undefined,
-      role: String(form.get("role") ?? "AGENT") as PlatformRole,
+       role,
       password: String(form.get("password") ?? ""),
       isActive: form.get("isActive") === "on",
     };
@@ -265,7 +284,7 @@ export function UsersManager({
         lastName: String(form.get("lastName") ?? "").trim(),
         email: String(form.get("email") ?? "").trim(),
         phone: String(form.get("phone") ?? "").trim() || undefined,
-        role: String(form.get("role") ?? selectedUser.role) as PlatformRole,
+         role,
         isActive: form.get("isActive") === "on",
         password: String(form.get("password") ?? "") || undefined,
       });
@@ -296,18 +315,17 @@ export function UsersManager({
         </Card>
       </div>
 
-      <div className="mb-4 flex justify-end gap-2">
-        {canCreate ? (
-          <Button type="button" onClick={openCreate}>
-            Nuevo usuario
-          </Button>
-        ) : null}
-      </div>
+       <FilterBar className="admin-ui-toolbar mb-4" search={<Input type="search" aria-label="Buscar usuarios" placeholder="Buscar por nombre o email…" value={search} onChange={event => setSearch(event.target.value)} />}
+         filters={<><div className="w-44"><Select value={statusFilter} options={[{ value: "", label: "Todos los estados" }, { value: "active", label: "Activos" }, { value: "inactive", label: "Inactivos" }]} onChange={setStatusFilter} /></div><div className="w-44"><Select value={roleFilter} options={[{ value: "", label: "Todos los roles" }, ...PLATFORM_ROLES.map(value => ({ value, label: ROLE_LABELS[value] }))]} onChange={setRoleFilter} /></div></>}
+         actions={canCreate ? <Button type="button" onClick={openCreate}>Nuevo usuario</Button> : undefined}
+         activeFilters={[...(search ? [{ id: "search", label: `Búsqueda: ${search}`, onRemove: () => setSearch("") }] : []), ...(statusFilter ? [{ id: "status", label: statusFilter === "active" ? "Activos" : "Inactivos", onRemove: () => setStatusFilter("") }] : []), ...(roleFilter ? [{ id: "role", label: ROLE_LABELS[roleFilter as PlatformRole], onRemove: () => setRoleFilter("") }] : [])]}
+         onClearAll={search || statusFilter || roleFilter ? () => { setSearch(""); setStatusFilter(""); setRoleFilter(""); } : undefined} />
+       <p role="status" className="mb-2 text-sm text-muted">{visibleUsers.length} de {users.length} usuarios</p>
 
       <Card className="overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="min-w-full text-sm">
-            <thead className="border-b border-border bg-surface-alt/60 text-left text-xs uppercase tracking-wide text-muted">
+           <AdminTable variant="integrated" className="admin-ui-table min-w-full">
+            <thead className="border-b border-border bg-surface-alt/60 text-left text-xs text-muted">
               <tr>
                 <th className="px-4 py-3">Usuario</th>
                 <th className="px-4 py-3">Rol</th>
@@ -315,11 +333,12 @@ export function UsersManager({
                 <th className="px-4 py-3">Propiedades</th>
                 <th className="px-4 py-3">Último acceso</th>
                 <th className="px-4 py-3">Alta</th>
-                <th className="px-4 py-3" />
+                <th className="px-4 py-3 text-right">Acciones</th>
               </tr>
             </thead>
-            <tbody>
-              {users.map((user) => {
+             <tbody>
+               {visibleUsers.length === 0 && <AdminTableState colSpan={7} state="empty" title={users.length ? "Sin resultados" : "Todavía no hay usuarios"} description={users.length ? "No hay usuarios que coincidan con estos filtros." : "Cuando se creen usuarios aparecerán aquí."} />}
+               {visibleUsers.map((user) => {
                 const deactivateGate = canDeactivateUser(user);
                 const deletionEligibility = deletionEligibilityByUserId[user.id];
                 const canDelete = deletionEligibility?.canDelete === true;
@@ -370,61 +389,51 @@ export function UsersManager({
                   <td className="px-4 py-3 text-muted">{formatDate(user.createdAt)}</td>
                   <td className="px-4 py-3 text-right">
                     {canUpdate ? (
-                      <div className="flex flex-wrap items-center justify-end gap-1.5">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
+                      <div className="flex flex-nowrap items-center justify-end gap-1.5 whitespace-nowrap">
+                        <AdminIconButton
+                          label={`Editar a ${user.name}`}
+                          icon={<SystemIcon name="edit" className="size-3.5" />}
                           onClick={() => openEdit(user)}
                           disabled={isPending}
-                        >
-                          Editar
-                        </Button>
-                        {user.isActive ? (
-                          <Button
-                            type="button"
-                            variant="outline-secondary"
-                            size="sm"
-                            disabled={isPending || !deactivateGate.ok}
-                            title={
-                              deactivateGate.ok ? undefined : deactivateGate.reason
-                            }
-                            onClick={() => openDeactivate(user)}
-                          >
-                            Desactivar
-                          </Button>
-                        ) : (
-                          <Button
-                            type="button"
-                            variant="outline-secondary"
-                            size="sm"
-                            disabled={isPending || user.role === "SUPER_ADMIN"}
-                            onClick={() => openReactivate(user)}
-                          >
-                            Reactivar
-                          </Button>
-                        )}
-                        {canDelete ? (
-                          <Button
-                            type="button"
-                            variant="outline-secondary"
-                            size="sm"
-                            disabled={isPending}
-                            onClick={() => openDelete(user)}
-                          >
-                            Eliminar
-                          </Button>
-                        ) : (
-                          <Button
-                            type="button"
-                            variant="outline-secondary"
-                            size="sm"
-                            disabled
-                            title={deleteTitle}
-                          >
-                            Eliminar
-                          </Button>
-                        )}
+                        />
+                        <DropdownMenu
+                          ariaLabel={`Más acciones de ${user.name}`}
+                          align="end"
+                          asChild
+                          disabled={isPending}
+                          trigger={<AdminIconButton label={`Más acciones de ${user.name}`} icon={<svg viewBox="0 0 24 24" fill="currentColor" className="size-4" aria-hidden="true"><circle cx="5" cy="12" r="1.7" /><circle cx="12" cy="12" r="1.7" /><circle cx="19" cy="12" r="1.7" /></svg>} />}
+                          items={[
+                            user.isActive
+                              ? {
+                                  id: "deactivate",
+                                  label: <span title={deactivateGate.ok ? undefined : deactivateGate.reason}>Desactivar{!deactivateGate.ok && <span className="sr-only">: {deactivateGate.reason}</span>}</span>,
+                                  disabled: !deactivateGate.ok,
+                                  onSelect: () => openDeactivate(user),
+                                }
+                              : {
+                                  id: "reactivate",
+                                  label: <span title={user.role === "SUPER_ADMIN" ? "No se puede modificar un superadministrador de plataforma." : undefined}>Reactivar{user.role === "SUPER_ADMIN" && <span className="sr-only">: No se puede modificar un superadministrador de plataforma.</span>}</span>,
+                                  disabled: user.role === "SUPER_ADMIN",
+                                  onSelect: () => openReactivate(user),
+                                },
+                            {
+                              id: "delete",
+                              label: <span title={deleteTitle}>Eliminar{!canDelete && <span className="sr-only">: {deleteTitle}</span>}</span>,
+                              disabled: !canDelete,
+                              destructive: true,
+                              onSelect: () => openDelete(user),
+                            },
+                            ...((user.isActive ? !deactivateGate.ok : user.role === "SUPER_ADMIN") && !canDelete
+                              ? [{
+                                  id: "restrictions",
+                                  label: "Ver restricciones",
+                                  onSelect: () => toast.error(
+                                    `${user.isActive && !deactivateGate.ok ? deactivateGate.reason : "No se puede modificar un superadministrador de plataforma."} ${deleteTitle ?? ""}`.trim(),
+                                  ),
+                                }]
+                              : []),
+                          ]}
+                        />
                       </div>
                     ) : (
                       <Link
@@ -439,7 +448,7 @@ export function UsersManager({
                 );
               })}
             </tbody>
-          </table>
+           </AdminTable>
         </div>
       </Card>
 
@@ -483,19 +492,7 @@ export function UsersManager({
             </FormField>
             <FormField>
               <Label htmlFor="role">Rol</Label>
-              <select
-                id="role"
-                name="role"
-                defaultValue={selectedUser?.role ?? "AGENT"}
-                disabled={isPending}
-                className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm"
-              >
-                {ASSIGNABLE_ROLES.map((role) => (
-                  <option key={role} value={role}>
-                    {getRoleLabel(role)}
-                  </option>
-                ))}
-              </select>
+              <Select value={role} disabled={isPending} options={ASSIGNABLE_ROLES.map(value => ({ value, label: getRoleLabel(value) }))} onChange={value => setRole(value as PlatformRole)} />
             </FormField>
             <FormField>
               <Label htmlFor="password">
@@ -511,8 +508,7 @@ export function UsersManager({
               />
             </FormField>
             <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
+              <AdminCheckbox
                 name="isActive"
                 defaultChecked={selectedUser?.isActive ?? true}
                 disabled={isPending}

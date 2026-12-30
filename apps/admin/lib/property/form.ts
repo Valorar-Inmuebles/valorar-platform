@@ -1,11 +1,14 @@
 import type { PropertyType } from "@repo/shared-types";
 import { propertySlugFromTitle } from "@repo/property-rules";
+import { internalCodeError } from "@repo/shared-types/internal-code";
 import type {
   AdminProperty,
   CreatePropertyPayload,
   PropertyFormValues,
   UpdatePropertyPayload,
 } from "@/lib/api/types/property";
+import { hectaresToSquareMetres, squareMetresToHectares } from "./area-units";
+import type { FieldErrors } from "@/lib/ui/field-validation";
 
 export function slugifyTitle(value: string): string {
   return value.trim() ? propertySlugFromTitle(value) : "";
@@ -16,6 +19,7 @@ export function emptyPropertyFormValues(): PropertyFormValues {
     title: "",
     slug: "",
     propertyType: "",
+    subtypeId: "",
     city: "",
     description: "",
     internalCode: "",
@@ -28,8 +32,11 @@ export function emptyPropertyFormValues(): PropertyFormValues {
     province: "",
     countryId: "",
     provinceId: "",
+    departmentId: "",
+    departmentName: "",
     localityId: "",
     neighborhoodId: "",
+    subNeighborhoodId: "",
     provinceName: "",
     localityName: "",
     neighborhoodName: "",
@@ -41,8 +48,12 @@ export function emptyPropertyFormValues(): PropertyFormValues {
     bathrooms: "",
     halfBathrooms: "",
     parkingSpaces: "",
+    propertyPlantCount: "",
     totalArea: "",
+    totalAreaHa: "",
+    totalAreaUnit: "",
     coveredArea: "",
+    semiCoveredArea: "",
     uncoveredArea: "",
     lotFront: "",
     lotDepth: "",
@@ -61,6 +72,7 @@ export function propertyToFormValues(
     title: property.title,
     slug: property.slug,
     propertyType: property.propertyType,
+    subtypeId: property.subtypeId ?? "",
     city: property.localityName ?? property.city,
     description: property.description ?? "",
     internalCode: property.internalCode ?? "",
@@ -73,8 +85,11 @@ export function propertyToFormValues(
     province: property.provinceName ?? property.province ?? "",
     countryId: property.countryId ?? "",
     provinceId: property.provinceId ?? "",
+    departmentId: "",
+    departmentName: "",
     localityId: property.localityId ?? "",
     neighborhoodId: property.neighborhoodId ?? "",
+    subNeighborhoodId: property.subNeighborhoodId ?? "",
     provinceName: property.provinceName ?? property.province ?? "",
     localityName: property.localityName ?? property.city,
     neighborhoodName: property.neighborhoodName ?? property.neighborhood ?? "",
@@ -86,8 +101,12 @@ export function propertyToFormValues(
     bathrooms: property.bathrooms?.toString() ?? "",
     halfBathrooms: property.halfBathrooms?.toString() ?? "",
     parkingSpaces: property.parkingSpaces?.toString() ?? "",
+    propertyPlantCount: property.propertyPlantCount?.toString() ?? "",
     totalArea: property.totalArea?.toString() ?? "",
+    totalAreaHa: property.totalAreaUnit === "HA" ? property.totalAreaHa ?? squareMetresToHectares(property.totalArea?.toString() ?? "") : "",
+    totalAreaUnit: property.totalAreaUnit ?? "",
     coveredArea: property.coveredArea?.toString() ?? "",
+    semiCoveredArea: property.semiCoveredArea?.toString() ?? "",
     uncoveredArea: property.uncoveredArea?.toString() ?? "",
     lotFront: property.lotFront?.toString() ?? "",
     lotDepth: property.lotDepth?.toString() ?? "",
@@ -157,42 +176,75 @@ function validateOptionalNonNegativeFloat(
 
 export function validatePropertyFormValues(
   values: PropertyFormValues,
+  preserveLegacy = false,
 ): string | null {
-  if (!values.title.trim()) return "El título es obligatorio.";
-  if (!values.slug.trim()) return "El slug es obligatorio.";
-  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(values.slug)) {
-    return "El slug solo puede contener minúsculas, números y guiones.";
-  }
-  if (values.slug.length < 3)
-    return "El slug debe tener al menos 3 caracteres.";
-  if (!values.propertyType) return "Seleccioná un tipo de propiedad.";
-  if (!values.provinceId.trim()) return "Seleccioná una provincia.";
-  if (!values.localityId.trim()) return "Seleccioná una localidad.";
+  return Object.values(validatePropertyFormFields(values, preserveLegacy))[0] ?? null;
+}
 
-  const intFields: Array<[string, string]> = [
-    [values.rooms, "Ambientes"],
-    [values.bedrooms, "Dormitorios"],
-    [values.bathrooms, "Baños"],
-    [values.halfBathrooms, "Toilettes"],
-    [values.parkingSpaces, "Cocheras"],
+export function validatePropertyFormFields(
+  values: PropertyFormValues,
+  preserveLegacy = false,
+  originalInternalCode = "",
+): FieldErrors<keyof PropertyFormValues> {
+  const errors: FieldErrors<keyof PropertyFormValues> = {};
+  if (values.internalCode !== originalInternalCode) {
+    const error = internalCodeError(values.internalCode);
+    if (error) errors.internalCode = error;
+  }
+  if (!values.title.trim()) errors.title = "El título es obligatorio.";
+  if (!values.slug.trim()) errors.slug = "El slug es obligatorio.";
+  else if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(values.slug))
+    errors.slug = "El slug solo puede contener minúsculas, números y guiones.";
+  else if (values.slug.length < 3)
+    errors.slug = "El slug debe tener al menos 3 caracteres.";
+  if (!values.propertyType) errors.propertyType = "Seleccioná un tipo de propiedad.";
+  if (!preserveLegacy) {
+    if (!values.countryId.trim()) errors.countryId = "Seleccioná un país.";
+    if (!values.provinceId.trim()) errors.provinceId = "Seleccioná una provincia.";
+    if (!values.departmentId.trim())
+      errors.departmentId = "Seleccioná un partido, departamento o comuna.";
+    if (!values.localityId.trim()) errors.localityId = "Seleccioná una localidad.";
+  }
+
+  const intFields: Array<[keyof PropertyFormValues, string]> = [
+    ["rooms", "Ambientes"], ["bedrooms", "Dormitorios"],
+    ["bathrooms", "Baños"], ["halfBathrooms", "Toilettes"],
+    ["parkingSpaces", "Cocheras"], ["propertyPlantCount", "Cantidad de plantas"],
   ];
 
-  for (const [value, label] of intFields) {
+  for (const [key, label] of intFields) {
+    const value = values[key] as string;
+    if (label === "Cantidad de plantas") {
+      if (value.trim() && (!/^\d+$/.test(value) || Number(value) < 1 || Number(value) > 999))
+        errors[key] = "Cantidad de plantas debe estar entre 1 y 999.";
+      continue;
+    }
     const error = validateOptionalNonNegativeInt(value, label);
-    if (error) return error;
+    if (error) errors[key] = error;
   }
 
-  const floatFields: Array<[string, string]> = [
-    [values.totalArea, "Superficie total"],
-    [values.coveredArea, "Superficie cubierta"],
-    [values.uncoveredArea, "Superficie descubierta"],
-    [values.lotFront, "Frente del terreno"],
-    [values.lotDepth, "Fondo del terreno"],
+  const floatFields: Array<[keyof PropertyFormValues, string]> = [
+    ["coveredArea", "Superficie cubierta"],
+    ["semiCoveredArea", "Superficie semicubierta"],
+    ["uncoveredArea", "Superficie descubierta"],
+    ["lotFront", "Frente del terreno"], ["lotDepth", "Fondo del terreno"],
   ];
 
-  for (const [value, label] of floatFields) {
+  for (const [key, label] of floatFields) {
+    const value = values[key] as string;
     const error = validateOptionalNonNegativeFloat(value, label);
-    if (error) return error;
+    if (error) errors[key] = error;
+  }
+  if (values.totalAreaUnit !== "HA" || values.propertyType !== "FIELD") {
+    const total = values.totalArea.trim();
+    if (total && (!/^(?:\d+(?:[.,]\d{0,2})?|[.,]\d{1,2})$/.test(total) ||
+      Number(total.replace(",", ".")) > 999999999999.99))
+      errors.totalArea = "La superficie total debe tener hasta 2 decimales y no exceder 999999999999,99 m².";
+  }
+  if (values.totalAreaUnit === "HA" && values.propertyType === "FIELD") {
+    if (values.totalAreaHa.trim() && (!/^\d{1,8}(?:[.,]\d{1,6})?$/.test(values.totalAreaHa.trim()) ||
+        hectaresToSquareMetres(values.totalAreaHa) === null))
+      errors.totalAreaHa = "La superficie del terreno debe tener hasta 8 enteros y 6 decimales en hectáreas.";
   }
 
   const yearBuiltTrimmed = values.yearBuilt.trim();
@@ -203,7 +255,7 @@ export function validatePropertyFormValues(
       yearBuilt < 1800 ||
       yearBuilt > 2100
     ) {
-      return "El año de construcción debe estar entre 1800 y 2100.";
+      errors.yearBuilt = "El año de construcción debe estar entre 1800 y 2100.";
     }
   }
 
@@ -211,7 +263,7 @@ export function validatePropertyFormValues(
   if (latitudeTrimmed) {
     const latitude = Number(latitudeTrimmed);
     if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90) {
-      return "La latitud debe estar entre -90 y 90.";
+      errors.latitude = "La latitud debe estar entre -90 y 90.";
     }
   }
 
@@ -219,11 +271,11 @@ export function validatePropertyFormValues(
   if (longitudeTrimmed) {
     const longitude = Number(longitudeTrimmed);
     if (!Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
-      return "La longitud debe estar entre -180 y 180.";
+      errors.longitude = "La longitud debe estar entre -180 y 180.";
     }
   }
 
-  return null;
+  return errors;
 }
 
 function formValuesToPayload(
@@ -233,10 +285,18 @@ function formValuesToPayload(
     slug: values.slug.trim(),
     title: values.title.trim(),
     propertyType: values.propertyType as PropertyType,
+    subtypeId: values.subtypeId || undefined,
     city: values.localityName.trim(),
-    provinceId: values.provinceId.trim(),
-    localityId: values.localityId.trim(),
-    neighborhoodId: values.neighborhoodId.trim() || null,
+    ...(values.departmentId
+      ? {
+          countryId: values.countryId.trim(),
+          departmentId: values.departmentId.trim(),
+          provinceId: values.provinceId.trim(),
+          localityId: values.localityId.trim(),
+          neighborhoodId: values.neighborhoodId.trim() || null,
+          subNeighborhoodId: values.subNeighborhoodId.trim() || null,
+        }
+      : {}),
     province: values.provinceName.trim() || undefined,
     description: trimOrUndefined(values.description),
     internalCode: trimOrUndefined(values.internalCode),
@@ -254,8 +314,12 @@ function formValuesToPayload(
     bathrooms: parseOptionalInt(values.bathrooms),
     halfBathrooms: parseOptionalInt(values.halfBathrooms),
     parkingSpaces: parseOptionalInt(values.parkingSpaces),
-    totalArea: parseOptionalFloat(values.totalArea),
+    propertyPlantCount: parseOptionalInt(values.propertyPlantCount),
+    ...(values.totalAreaUnit === "HA" && values.propertyType === "FIELD"
+      ? { totalAreaHa: values.totalAreaHa.trim().replace(",", ".") || undefined }
+      : { totalArea: parseOptionalFloat(values.totalArea) }),
     coveredArea: parseOptionalFloat(values.coveredArea),
+    semiCoveredArea: parseOptionalFloat(values.semiCoveredArea),
     uncoveredArea: parseOptionalFloat(values.uncoveredArea),
     lotFront: parseOptionalFloat(values.lotFront),
     lotDepth: parseOptionalFloat(values.lotDepth),
@@ -284,22 +348,35 @@ export function formValuesToUpdatePayload(
   const initial = formValuesToPayload(initialValues);
   const patch = Object.fromEntries(
     Object.entries(current)
+      .filter(([key]) => key !== "totalArea" && key !== "totalAreaHa")
       .filter(([key, value]) => value !== initial[key as keyof typeof initial])
       // Empty optional inputs represent an intentional clear only if changed.
       .map(([key, value]) => [key, value === undefined ? null : value]),
   ) as UpdatePropertyPayload;
 
+  if (current.totalArea !== initial.totalArea || current.totalAreaHa !== initial.totalAreaHa ||
+      (values.propertyType === "FIELD" && values.totalAreaUnit !== initialValues.totalAreaUnit)) {
+    if (values.propertyType === "FIELD" && values.totalAreaUnit === "HA")
+      patch.totalAreaHa = current.totalAreaHa ?? null;
+    else patch.totalArea = current.totalArea ?? null;
+  }
+
   if (
     current.provinceId !== initial.provinceId ||
+    current.departmentId !== initial.departmentId ||
     current.localityId !== initial.localityId ||
     current.neighborhoodId !== initial.neighborhoodId
+    || current.subNeighborhoodId !== initial.subNeighborhoodId
   ) {
     // GEO is a hierarchical write unit. Include the unchanged parent and postal
     // override too: the existing resolver otherwise applies the locality default.
     Object.assign(patch, {
       provinceId: current.provinceId,
+      departmentId: current.departmentId,
+      countryId: current.countryId,
       localityId: current.localityId,
       neighborhoodId: current.neighborhoodId,
+      subNeighborhoodId: current.subNeighborhoodId,
       ...(current.postalCode !== undefined
         ? { postalCode: current.postalCode }
         : {}),

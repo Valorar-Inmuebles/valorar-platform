@@ -98,6 +98,7 @@ export class PublicDevelopmentRepository {
     return {
       tenantId,
       isActive: true,
+      publicationEnabled: true,
       images: { some: { isCover: true, tenantId } },
       title: { not: '' },
       shortDescription: { not: '' },

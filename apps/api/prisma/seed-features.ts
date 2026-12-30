@@ -282,27 +282,11 @@ export const SEED_PROPERTY_FEATURES: SeedPropertyFeatureSpec[] = [
 export async function seedPropertyFeatures(
   prisma: PrismaClient,
 ): Promise<number> {
-  let count = 0;
-
-  for (const feature of SEED_PROPERTY_FEATURES) {
-    await prisma.propertyFeature.upsert({
-      where: { slug: feature.slug },
-      update: {
-        name: feature.name,
-        category: feature.category,
-        sortOrder: feature.sortOrder,
-        isActive: true,
-      },
-      create: {
-        name: feature.name,
-        slug: feature.slug,
-        category: feature.category,
-        sortOrder: feature.sortOrder,
-        isActive: true,
-      },
-    });
-    count += 1;
-  }
-
-  return count;
+  // INSERT only: SU names, categories, order and inactive states belong to the
+  // catalog after their initial creation. Never rewrite them on a later seed.
+  const result = await prisma.propertyFeature.createMany({
+    data: SEED_PROPERTY_FEATURES,
+    skipDuplicates: true,
+  });
+  return result.count;
 }

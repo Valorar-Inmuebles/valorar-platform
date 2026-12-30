@@ -15,7 +15,10 @@ async function bootstrap() {
 
   app.use(cookieParser());
 
-  if (process.env.VALORAR_DATABASE_ENV === 'realdata') {
+  if (
+    process.env.VALORAR_DATABASE_ENV === 'realdata' ||
+    process.env.VALORAR_CATALOG_UAT_READONLY === 'true'
+  ) {
     app.use((request: Request, response: Response, next: NextFunction) => {
       if (!realdataAllowsRequest(request.method, request.path)) {
         response

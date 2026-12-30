@@ -1,4 +1,5 @@
 import type { PropertyListingStatus } from "@/lib/api/types/property-listing";
+import type { FieldErrors } from "@/lib/ui/field-validation";
 import { moneyToInputValue, parseMoneyInput } from "@repo/shared-types/format-money";
 import type {
   AdminPropertyPrice,
@@ -38,13 +39,16 @@ function parseAmount(value: string): number | undefined {
 export function validatePriceFormValues(
   values: PropertyPriceFormValues,
 ): string | null {
-  if (!values.currency) return "Seleccioná una moneda.";
+  return Object.values(validatePriceFields(values))[0] ?? null;
+}
 
+export function validatePriceFields(values: PropertyPriceFormValues): FieldErrors<keyof PropertyPriceFormValues> {
+  const errors: FieldErrors<keyof PropertyPriceFormValues> = {};
+  if (!values.currency) errors.currency = "Seleccioná una moneda.";
   const amount = parseAmount(values.amount);
-  if (amount === undefined) return "Ingresá un monto válido.";
-  if (amount <= 0) return "El monto debe ser mayor a 0.";
-
-  return null;
+  if (amount === undefined) errors.amount = "Ingresá un monto válido.";
+  else if (amount <= 0) errors.amount = "El monto debe ser mayor a 0.";
+  return errors;
 }
 
 export function formValuesToCreatePayload(
@@ -63,12 +67,13 @@ export function formValuesToCreatePayload(
 
 export function formValuesToUpdatePayload(
   values: PropertyPriceFormValues,
+  original?: AdminPropertyPrice,
 ): UpdatePropertyPricePayload {
   const payload: UpdatePropertyPricePayload = {
     amount: parseAmount(values.amount),
-    currency: values.currency as UpdatePropertyPricePayload["currency"],
-    label: values.label.trim() || undefined,
   };
+
+  if (values.label.trim() !== (original?.label ?? "")) payload.label = values.label.trim();
 
   return payload;
 }

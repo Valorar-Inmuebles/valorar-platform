@@ -25,8 +25,8 @@ export type PropertyCreatorSummary = {
 export type PropertyWithGeoRelations = Property & {
   geoCountry?: Country | null;
   geoProvince?: Province | null;
-  geoLocality?: Locality | null;
-  geoNeighborhood?: Neighborhood | null;
+  geoLocality?: Pick<Locality, 'id' | 'name'> | null;
+  geoNeighborhood?: Pick<Neighborhood, 'id' | 'name'> | null;
   createdBy?: PropertyCreatorSummary | null;
   listings?: Pick<PropertyListing, 'listingType'>[];
 };
@@ -73,8 +73,8 @@ export function resolvePropertyLocation(
 export const propertyGeoInclude = {
   geoCountry: true,
   geoProvince: true,
-  geoLocality: true,
-  geoNeighborhood: true,
+  geoLocality: { select: { id: true, name: true } },
+  geoNeighborhood: { select: { id: true, name: true } },
 } as const;
 
 /** Standard Property include: geo, creator and compact listing types (no N+1). */

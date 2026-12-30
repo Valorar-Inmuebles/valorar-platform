@@ -11,10 +11,30 @@ const baselineEnvPath = resolve(apiDirectory, '.env');
 type SupportedCommand =
   | 'check'
   | 'inspect'
+  | 'release-geo-readonly'
+  | 'geo-catalog-preflight'
+  | 'geo-catalog-postflight'
+  | 'g2-catalog-initialize'
+  | 'g2-readonly-audit'
+  | 'g2-com-01-audit'
+  | 'g2-com-02-inventory'
+  | 'g2-dev-02-inventory'
+  | 'g2-schema-diff'
+  | 'g2-backup'
+  | 'g2-structural-postflight'
+  | 'g2-initialization-postflight'
   | 'migrate-deploy'
   | 'migrate-status'
+  | 'geo-departments'
+  | 'geo-localities-reconcile'
+  | 'geo-localities'
+  | 'geo-localities-uta'
+  | 'geo-uta-audit'
+  | 'geo-uta-http'
+  | 'geo-neighborhoods-pilot'
   | 'seed'
   | 'api'
+  | 'api-compiled'
   | 'reminder-planner'
   | 'reminder-claim'
   | 'reminder-email'
@@ -37,10 +57,30 @@ function resolveCommand(command: string | undefined): SupportedCommand {
   const supported: SupportedCommand[] = [
     'check',
     'inspect',
+    'release-geo-readonly',
+    'geo-catalog-preflight',
+    'geo-catalog-postflight',
+    'g2-catalog-initialize',
+    'g2-readonly-audit',
+    'g2-com-01-audit',
+    'g2-com-02-inventory',
+    'g2-dev-02-inventory',
+    'g2-schema-diff',
+    'g2-backup',
+    'g2-structural-postflight',
+    'g2-initialization-postflight',
     'migrate-deploy',
     'migrate-status',
+    'geo-departments',
+    'geo-localities-reconcile',
+    'geo-localities',
+    'geo-localities-uta',
+    'geo-uta-audit',
+    'geo-uta-http',
+    'geo-neighborhoods-pilot',
     'seed',
     'api',
+    'api-compiled',
     'reminder-planner',
     'reminder-claim',
     'reminder-email',
@@ -129,6 +169,116 @@ if (command === 'inspect') {
     childEnvironment,
   );
 }
+if (command === 'release-geo-readonly') {
+  runNodeCli(
+    'tsx/cli',
+    [resolve(apiDirectory, 'scripts', 'release-geo-readonly.ts')],
+    childEnvironment,
+  );
+}
+
+if (command === 'geo-catalog-preflight') {
+  runNodeCli(
+    'tsx/cli',
+    [resolve(apiDirectory, 'scripts', 'geo-catalog-preflight.ts')],
+    childEnvironment,
+  );
+}
+if (command === 'geo-catalog-postflight') {
+  runNodeCli(
+    'tsx/cli',
+    [resolve(apiDirectory, 'scripts', 'geo-catalog-postflight.ts')],
+    childEnvironment,
+  );
+}
+if (command === 'g2-catalog-initialize') {
+  if (process.argv[3] !== '--confirm-g2-initialize') {
+    fail([
+      'G2 initialization requires an explicit --confirm-g2-initialize argument.',
+    ]);
+  }
+  runNodeCli(
+    'tsx/cli',
+    [resolve(apiDirectory, 'scripts', 'g2-catalog-initialize.ts')],
+    childEnvironment,
+  );
+}
+if (command === 'g2-readonly-audit') {
+  runNodeCli(
+    'tsx/cli',
+    [
+      resolve(apiDirectory, 'scripts', 'g2-readonly-audit.ts'),
+      ...process.argv.slice(3),
+    ],
+    childEnvironment,
+  );
+}
+if (command === 'g2-com-01-audit') {
+  runNodeCli(
+    'tsx/cli',
+    [resolve(apiDirectory, 'scripts', 'g2-com-01-audit.ts')],
+    childEnvironment,
+  );
+}
+if (command === 'g2-com-02-inventory') {
+  runNodeCli(
+    'tsx/cli',
+    [
+      resolve(apiDirectory, 'scripts', 'g2-com-02-inventory.ts'),
+      ...process.argv.slice(3),
+    ],
+    childEnvironment,
+  );
+}
+if (command === 'g2-dev-02-inventory') {
+  runNodeCli(
+    'tsx/cli',
+    [
+      resolve(apiDirectory, 'scripts', 'g2-dev-02-inventory.ts'),
+      ...process.argv.slice(3),
+    ],
+    childEnvironment,
+  );
+}
+if (command === 'g2-schema-diff') {
+  const baseline = process.argv[3];
+  if (!baseline || !existsSync(baseline)) {
+    fail(['G2 schema diff requires a local baseline .prisma path.']);
+  }
+  runNodeCli(
+    'prisma/build/index.js',
+    [
+      'migrate',
+      'diff',
+      '--from-config-datasource',
+      '--to-schema',
+      baseline,
+      '--script',
+    ],
+    childEnvironment,
+  );
+}
+if (command === 'g2-backup') {
+  runNodeCli(
+    'tsx/cli',
+    [resolve(apiDirectory, 'scripts', 'g2-backup.ts')],
+    childEnvironment,
+  );
+}
+if (command === 'g2-structural-postflight') {
+  runNodeCli(
+    'tsx/cli',
+    [resolve(apiDirectory, 'scripts', 'g2-structural-postflight.ts')],
+    childEnvironment,
+  );
+}
+if (command === 'g2-initialization-postflight') {
+  runNodeCli(
+    'tsx/cli',
+    [resolve(apiDirectory, 'scripts', 'g2-initialization-postflight.ts')],
+    childEnvironment,
+  );
+}
 
 if (command === 'migrate-deploy') {
   runNodeCli('prisma/build/index.js', ['migrate', 'deploy'], childEnvironment);
@@ -136,11 +286,124 @@ if (command === 'migrate-deploy') {
 if (command === 'migrate-status') {
   runNodeCli('prisma/build/index.js', ['migrate', 'status'], childEnvironment);
 }
+if (command === 'geo-departments') {
+  runNodeCli(
+    'tsx/cli',
+    [
+      resolve(apiDirectory, 'scripts', 'import-georef-departments.ts'),
+      ...process.argv.slice(3),
+    ],
+    {
+      ...childEnvironment,
+      GEO_BASELINE_DATABASE_URL: baselineEnvironment.DATABASE_URL,
+    },
+  );
+}
+if (command === 'geo-localities-reconcile') {
+  runNodeCli(
+    'tsx/cli',
+    [
+      resolve(apiDirectory, 'scripts', 'reconcile-georef-localities.ts'),
+      ...process.argv.slice(3),
+    ],
+    {
+      ...childEnvironment,
+      GEO_BASELINE_DATABASE_URL: baselineEnvironment.DATABASE_URL,
+    },
+  );
+}
+if (command === 'geo-localities') {
+  runNodeCli(
+    'tsx/cli',
+    [
+      resolve(apiDirectory, 'scripts', 'import-georef-localities.ts'),
+      ...process.argv.slice(3),
+    ],
+    {
+      ...childEnvironment,
+      GEO_BASELINE_DATABASE_URL: baselineEnvironment.DATABASE_URL,
+    },
+  );
+}
+if (command === 'geo-localities-uta') {
+  runNodeCli(
+    'tsx/cli',
+    [
+      resolve(apiDirectory, 'scripts', 'import-uta-localities.ts'),
+      ...process.argv.slice(3),
+    ],
+    {
+      ...childEnvironment,
+      GEO_BASELINE_DATABASE_URL: baselineEnvironment.DATABASE_URL,
+    },
+  );
+}
+if (command === 'geo-neighborhoods-pilot') {
+  runNodeCli(
+    'tsx/cli',
+    [
+      resolve(apiDirectory, 'scripts', 'import-neighborhoods.ts'),
+      ...process.argv.slice(3),
+    ],
+    {
+      ...childEnvironment,
+      GEO_BASELINE_DATABASE_URL: baselineEnvironment.DATABASE_URL,
+    },
+  );
+}
+if (command === 'geo-uta-audit') {
+  runNodeCli(
+    'tsx/cli',
+    [
+      resolve(apiDirectory, 'scripts', 'audit-uta-application.ts'),
+      ...process.argv.slice(3),
+    ],
+    {
+      ...childEnvironment,
+      GEO_BASELINE_DATABASE_URL: baselineEnvironment.DATABASE_URL,
+    },
+  );
+}
+if (command === 'geo-uta-http') {
+  runNodeCli(
+    'tsx/cli',
+    [resolve(apiDirectory, 'scripts', 'smoke-uta-geo-http.ts')],
+    {
+      ...childEnvironment,
+      GEO_BASELINE_DATABASE_URL: baselineEnvironment.DATABASE_URL,
+    },
+  );
+}
 if (command === 'seed') {
   runNodeCli('prisma/build/index.js', ['db', 'seed'], childEnvironment);
 }
 if (command === 'api') {
   runNodeCli('@nestjs/cli/bin/nest.js', ['start', '--watch'], childEnvironment);
+}
+if (command === 'api-compiled') {
+  const writeUatFlag = '--enable-g2-uat-writes';
+  const writeUat = process.argv[3] === writeUatFlag;
+  if (process.argv.length > 4 || (process.argv[3] && !writeUat)) {
+    fail([`api-compiled only accepts the explicit ${writeUatFlag} flag.`]);
+  }
+  if (
+    writeUat &&
+    (safety.target.host !== 'ep-super-glade-ac3ywgv7.sa-east-1.aws.neon.tech' ||
+      safety.target.endpoint !== 'ep-super-glade-ac3ywgv7' ||
+      safety.target.database !== 'neondb')
+  ) {
+    fail([
+      'G2 write UAT is restricted to the original Neon Development endpoint.',
+    ]);
+  }
+  process.stdout.write(
+    `G2 UAT HTTP writes: ${writeUat ? 'TEMPORARILY ENABLED for original Neon Development' : 'BLOCKED (read-only)'}\n`,
+  );
+  runNodeCli(resolve(apiDirectory, 'dist', 'src', 'main.js'), [], {
+    ...childEnvironment,
+    PORT: '3002',
+    VALORAR_CATALOG_UAT_READONLY: writeUat ? 'false' : 'true',
+  });
 }
 if (command === 'rental-fixtures') {
   runNodeCli(

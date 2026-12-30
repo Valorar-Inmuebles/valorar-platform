@@ -163,7 +163,7 @@ describe("Property list server-rendered states", () => {
 
   it.each([
     ["published", "Publicada", true],
-    ["commercial-draft", "Borrador comercial", true],
+    ["commercial-draft", "Borrador", true],
     ["archived", "Archivada", false],
   ] as const)(
     "renders only the %s badge in the commercial status cell",
@@ -204,7 +204,7 @@ describe("Property list server-rendered states", () => {
     expect(html).toContain("Usuario inactivo");
     expect(html).toContain("Ver en web");
     expect(html).toContain("Editar");
-    expect(html).toContain("Archivar");
+    expect(html).toContain('aria-label="Más acciones de la propiedad"');
     expect(html).toContain("Mostrando 1–1 de 1 propiedades");
     expect(html).toContain("overflow-x-auto");
   });
@@ -258,7 +258,7 @@ describe("Property list server-rendered states", () => {
         1,
       ),
     );
-    expect(html).toContain("Restaurar");
+    expect(html).toContain('aria-label="Más acciones de la propiedad"');
     expect(html).not.toContain(">Archivar<");
     expect(html).not.toContain("Ver en web");
   });

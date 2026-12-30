@@ -73,7 +73,6 @@ function TenantAvatar({
         "flex size-8 shrink-0 items-center justify-center rounded-full bg-brand-orange text-[11px] font-semibold tracking-wide text-white",
         className,
       )}
-      title={name}
     >
       {initials.length > 2 ? initials.slice(0, 1) : initials}
     </span>

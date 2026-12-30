@@ -58,7 +58,7 @@ export function PropertyTable({
       <Card>
         <CardContent className="p-0">
           <div className="overflow-x-auto">
-            <table className="min-w-full text-sm">
+             <table className="admin-ui-table min-w-full text-sm">
               <thead>
                 <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted">
                   <th className="px-4 py-3 font-medium">Propiedad</th>
@@ -78,6 +78,7 @@ export function PropertyTable({
                       <div className="min-w-0">
                         <Link
                           href={`/propiedades/${property.id}`}
+                          prefetch={false}
                           className="font-medium text-foreground hover:text-primary"
                         >
                           {property.title}
@@ -102,7 +103,7 @@ export function PropertyTable({
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex justify-end gap-2">
-                        <Link href={`/propiedades/${property.id}`}>
+                        <Link href={`/propiedades/${property.id}`} prefetch={false}>
                           <Button variant="secondary" size="sm">
                             Editar
                           </Button>

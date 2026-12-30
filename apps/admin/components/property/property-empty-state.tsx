@@ -6,6 +6,7 @@ export type PropertyEmptyStateProps = {
   description?: string;
   action?: ReactNode;
   className?: string;
+  tone?: "default" | "subtle";
 };
 
 function BuildingIcon() {
@@ -31,11 +32,15 @@ export function PropertyEmptyState({
   description,
   action,
   className,
+  tone = "default",
 }: PropertyEmptyStateProps) {
   return (
     <div
       className={cn(
-        "flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border bg-surface px-6 py-12 text-center",
+        "flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed px-6 py-12 text-center",
+        tone === "subtle"
+          ? "border-zinc-300 bg-surface-alt"
+          : "border-border bg-surface",
         className,
       )}
     >
@@ -43,7 +48,7 @@ export function PropertyEmptyState({
         <BuildingIcon />
       </div>
       <div className="max-w-md space-y-1">
-        <p className="text-sm font-medium text-foreground">{title}</p>
+        <p className={cn("text-sm font-medium", tone === "subtle" ? "text-muted" : "text-foreground")}>{title}</p>
         {description ? (
           <p className="text-sm text-muted">{description}</p>
         ) : null}

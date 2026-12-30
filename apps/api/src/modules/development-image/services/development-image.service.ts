@@ -15,6 +15,7 @@ import { S3CompatibleStorageService } from '../../storage/services/s3-compatible
 import { StorageUploadUrlResponseDto } from '../../storage/dto/storage-upload-url-response.dto';
 import { buildDevelopmentImageStorageKey } from '../../storage/utils/storage-key.util';
 import { CreateDevelopmentImageDto } from '../dto/create-development-image.dto';
+import { DeleteDevelopmentImagesDto } from '../dto/delete-development-images.dto';
 import { CreateDevelopmentImageUploadUrlDto } from '../dto/create-development-image-upload-url.dto';
 import { DevelopmentImageResponseDto } from '../dto/development-image-response.dto';
 import { ReorderDevelopmentImagesDto } from '../dto/reorder-development-images.dto';
@@ -54,7 +55,6 @@ export class DevelopmentImageService {
   ): Promise<DevelopmentImageResponseDto> {
     await this.assertTenantExists(tenantId);
     await this.assertDevelopmentIsActiveForImage(dto.developmentId, tenantId);
-    await this.assertImageLimitNotReached(dto.developmentId, tenantId);
     this.assertValidImageMetadata(dto.mimeType, dto.fileSize);
 
     const existingCount =
@@ -63,28 +63,27 @@ export class DevelopmentImageService {
         tenantId,
       );
 
-    const isCover = existingCount === 0 ? true : (dto.isCover ?? false);
+    const isCover = dto.isCover === true;
     const url =
       dto.url ??
       (isStorageConfigured()
         ? this.storageService.getPublicUrl(dto.storageKey)
         : undefined);
 
-    const image =
-      await this.developmentImageRepository.createWithCoverHandling(
-        {
-          tenantId,
-          developmentId: dto.developmentId,
-          storageKey: dto.storageKey,
-          url,
-          altText: dto.altText,
-          mimeType: dto.mimeType,
-          fileSize: dto.fileSize,
-          sortOrder: dto.sortOrder ?? existingCount,
-          isCover,
-        },
+    const image = await this.developmentImageRepository.createWithCoverHandling(
+      {
+        tenantId,
+        developmentId: dto.developmentId,
+        storageKey: dto.storageKey,
+        url,
+        altText: dto.altText,
+        mimeType: dto.mimeType,
+        fileSize: dto.fileSize,
+        sortOrder: dto.sortOrder ?? existingCount,
         isCover,
-      );
+      },
+      isCover,
+    );
 
     return DevelopmentImageResponseDto.fromEntity(image);
   }
@@ -99,7 +98,7 @@ export class DevelopmentImageService {
       developmentId,
     });
 
-    return images.map(DevelopmentImageResponseDto.fromEntity);
+    return images.map((image) => DevelopmentImageResponseDto.fromEntity(image));
   }
 
   async findOne(
@@ -167,7 +166,7 @@ export class DevelopmentImageService {
       throw new BadRequestException('Unable to reorder development images');
     }
 
-    return images.map(DevelopmentImageResponseDto.fromEntity);
+    return images.map((image) => DevelopmentImageResponseDto.fromEntity(image));
   }
 
   async update(
@@ -186,6 +185,14 @@ export class DevelopmentImageService {
       );
     }
 
+    if (dto.sortOrder !== undefined)
+      throw new BadRequestException(
+        'Usá reorder para actualizar el orden y la portada juntos.',
+      );
+    if (dto.isCover === false)
+      throw new BadRequestException(
+        'No se puede quitar una portada sin elegir otra imagen.',
+      );
     const updateData = this.toUpdateData(dto);
 
     if (Object.keys(updateData).length === 0) {
@@ -194,14 +201,13 @@ export class DevelopmentImageService {
 
     const demoteOthers = dto.isCover === true;
 
-    const image =
-      await this.developmentImageRepository.updateWithCoverHandling(
-        id,
-        tenantId,
-        existing.developmentId,
-        updateData,
-        demoteOthers,
-      );
+    const image = await this.developmentImageRepository.updateWithCoverHandling(
+      id,
+      tenantId,
+      existing.developmentId,
+      updateData,
+      demoteOthers,
+    );
 
     if (!image) {
       throw new NotFoundException(
@@ -249,6 +255,31 @@ export class DevelopmentImageService {
     }
 
     return DevelopmentImageResponseDto.fromEntity(existing);
+  }
+
+  async removeBatch(
+    dto: DeleteDevelopmentImagesDto,
+    tenantId: string,
+  ): Promise<DevelopmentImageResponseDto[]> {
+    await this.assertDevelopmentBelongsToTenant(dto.developmentId, tenantId);
+    const removed =
+      await this.developmentImageRepository.deleteManyWithPromotion(
+        dto.ids,
+        tenantId,
+        dto.developmentId,
+      );
+    if (isStorageConfigured()) {
+      for (const image of removed) {
+        try {
+          await this.storageService.deleteObject(image.storageKey);
+        } catch {
+          // Preserve existing metadata-first cleanup semantics on storage failure.
+        }
+      }
+    }
+    return removed.map((image) =>
+      DevelopmentImageResponseDto.fromEntity(image),
+    );
   }
 
   private async assertTenantExists(tenantId: string): Promise<void> {
@@ -313,10 +344,7 @@ export class DevelopmentImageService {
     }
   }
 
-  private assertValidImageMetadata(
-    mimeType?: string,
-    fileSize?: number,
-  ): void {
+  private assertValidImageMetadata(mimeType?: string, fileSize?: number): void {
     if (
       mimeType &&
       !ALLOWED_IMAGE_MIME_TYPES.includes(

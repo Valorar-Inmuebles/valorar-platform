@@ -90,7 +90,7 @@ export function DevelopmentExecutiveKpis({
         hint={
           snapshot.hasFinancing ? "Financiación disponible" : "Sin financiación"
         }
-        href={developmentSubNavHref(developmentId, "comercializacion")}
+        href={`${developmentSubNavHref(developmentId, "general")}#comercializacion`}
         tone={commercialTone}
       />
       <KpiCard
@@ -115,7 +115,7 @@ export function DevelopmentExecutiveKpis({
         label="Características"
         value={String(snapshot.featureCount)}
         hint={snapshot.featureCount === 0 ? "Sin asignar" : "Asignadas"}
-        href={developmentSubNavHref(developmentId, "caracteristicas")}
+        href={`${developmentSubNavHref(developmentId, "general")}#caracteristicas`}
       />
       <KpiCard
         icon={<IconGlobe className={kpiIconClassName} />}

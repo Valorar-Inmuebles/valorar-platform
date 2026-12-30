@@ -6,7 +6,10 @@ import {
   archiveDevelopment,
   createDevelopment,
   updateDevelopment,
+  decideDevelopmentPublication,
 } from "@/lib/api/development";
+import { getDevelopment } from "@/lib/api/development";
+import { listDevelopmentImages } from "@/lib/api/development-image";
 import type { UpdateDevelopmentPayload } from "@/lib/api/types/development";
 import type { CreateDevelopmentPayload } from "@/lib/api/types/development";
 
@@ -75,5 +78,27 @@ export async function restoreDevelopmentAction(
     return { ok: true };
   } catch (error) {
     return toActionError(error);
+  }
+}
+
+export async function decideDevelopmentPublicationAction(id: string, enabled: boolean): Promise<DevelopmentActionResult> {
+  try {
+    await decideDevelopmentPublication(id, enabled);
+    revalidateDevelopmentPaths(id);
+    return { ok: true };
+  } catch (error) {
+    return toActionError(error);
+  }
+}
+
+export async function readDevelopmentPublicationAction(id: string): Promise<
+  | { ok: true; development: Awaited<ReturnType<typeof getDevelopment>>; hasCoverImage: boolean }
+  | { ok: false; error: string }
+> {
+  try {
+    const [development, images] = await Promise.all([getDevelopment(id), listDevelopmentImages(id)]);
+    return { ok: true, development, hasCoverImage: images.some(image => image.isCover) };
+  } catch (error) {
+    return { ok: false, error: mapUnknownError(error) };
   }
 }

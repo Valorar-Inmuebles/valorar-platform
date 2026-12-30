@@ -15,12 +15,14 @@ type PropertyStatusBadgeProps = {
   status: PropertyStatusVariant;
   className?: string;
   tooltip?: string;
+  label?: string;
 };
 
 export function PropertyStatusBadge({
   status,
   className,
   tooltip,
+  label,
 }: PropertyStatusBadgeProps) {
   return (
     <Badge
@@ -28,7 +30,7 @@ export function PropertyStatusBadge({
       className={className}
       tooltip={tooltip}
     >
-      {PROPERTY_STATUS_LABELS[status]}
+      {label ?? PROPERTY_STATUS_LABELS[status]}
     </Badge>
   );
 }

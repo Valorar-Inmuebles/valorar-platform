@@ -59,7 +59,40 @@ const property = {
 } satisfies AdminProperty;
 
 describe("Property form lifecycle isolation", () => {
-  const valid = () => propertyToFormValues(property);
+  const valid = () => ({
+    ...propertyToFormValues(property),
+    countryId: "ar",
+    departmentId: "department-1",
+    departmentName: "Capital",
+  });
+  it("keeps the A estrenar condition independent of construction year", () => {
+    const original = propertyToFormValues({ ...property, condition: "NEW", yearBuilt: 2024 });
+    expect(original.condition).toBe("NEW");
+    expect(original.yearBuilt).toBe("2024");
+    expect(formValuesToUpdatePayload({ ...original, condition: "" }, original)).toEqual({ condition: null });
+    expect(formValuesToUpdatePayload({ ...original, yearBuilt: "" }, original)).toEqual({ yearBuilt: null });
+  });
+  it("sends an optional subtype on create and only explicit changes on PATCH", () => {
+    const original = propertyToFormValues({ ...property, subtypeId: "old-subtype" });
+    expect(formValuesToCreatePayload({ ...valid(), subtypeId: "new-subtype" }).subtypeId).toBe("new-subtype");
+    expect(formValuesToUpdatePayload({ ...original, propertyType: "APARTMENT" }, original)).toEqual({ propertyType: "APARTMENT" });
+    expect(formValuesToUpdatePayload({ ...original, subtypeId: "" }, original)).toEqual({ subtypeId: null });
+  });
+  it("keeps a V1 location unchanged during unrelated edits and requires V2 parents for a new selection", () => {
+    const initial = propertyToFormValues(property);
+    expect(validatePropertyFormValues(initial, true)).toBeNull();
+    expect(
+      formValuesToUpdatePayload({ ...initial, title: "Otro título" }, initial),
+    ).toEqual({ title: "Otro título" });
+    expect(
+      validatePropertyFormValues({
+        ...initial,
+        countryId: "ar",
+        departmentId: "",
+        localityId: "",
+      }),
+    ).toContain("partido, departamento o comuna");
+  });
   it("omits the preview slug on create and keeps edit slug and coordinates stable", () => {
     expect(formValuesToCreatePayload(valid())).not.toHaveProperty("slug");
     const initial = propertyToFormValues({
@@ -94,7 +127,7 @@ describe("Property form lifecycle isolation", () => {
     "80foo",
     "1e2",
     "-1",
-    "100000000",
+    "1000000000000",
   ])("rejects invalid or out-of-scale area %s", (value) => {
     expect(
       validatePropertyFormValues({ ...valid(), totalArea: value }),
@@ -206,8 +239,23 @@ describe("Property form lifecycle isolation", () => {
     expect(formValuesToUpdatePayload(initial, initial)).toEqual({});
   });
 
+  it("restores the selected commercial-zone ID and name from a Property response", () => {
+    const values = propertyToFormValues({
+      ...property,
+      localityId: "palermo",
+      localityName: "PALERMO",
+      neighborhoodId: "soho",
+      neighborhoodName: "Palermo Soho",
+    });
+    expect(values).toMatchObject({
+      localityId: "palermo",
+      neighborhoodId: "soho",
+      neighborhoodName: "Palermo Soho",
+    });
+  });
+
   it("includes the GEO hierarchy and postal override only on geographic changes", () => {
-    const initial = propertyToFormValues({ ...property, postalCode: "1234" });
+    const initial = { ...valid(), postalCode: "1234" };
     expect(
       formValuesToUpdatePayload(
         {
@@ -218,14 +266,24 @@ describe("Property form lifecycle isolation", () => {
         initial,
       ),
     ).toEqual({
+      countryId: "ar",
+      departmentId: "department-1",
       provinceId: "province-1",
       localityId: "locality-1",
       neighborhoodId: "neighborhood-2",
+      subNeighborhoodId: null,
       neighborhood: "Barrio",
       postalCode: "1234",
     });
     expect(
       formValuesToUpdatePayload({ ...initial, street: "Otra calle" }, initial),
     ).toEqual({ street: "Otra calle" });
+  });
+  it("sends a chosen sector with its geographic parents and preserves the manual postal code", () => {
+    const initial = { ...valid(), postalCode: "1234" };
+    const next = { ...initial, neighborhoodId: "zone", subNeighborhoodId: "sector" };
+    expect(formValuesToUpdatePayload(next, initial)).toMatchObject({
+      localityId: initial.localityId, neighborhoodId: "zone", subNeighborhoodId: "sector", postalCode: "1234",
+    });
   });
 });

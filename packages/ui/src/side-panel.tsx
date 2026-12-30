@@ -14,6 +14,7 @@ import { createPortal } from "react-dom";
 import { useBodyScrollLock } from "./body-scroll-lock";
 import { useModalLayer } from "./hooks/use-modal-layer";
 import { cn } from "./lib/cn";
+import { Tooltip } from "./tooltip";
 
 export type SidePanelWidth = "sm" | "md" | "lg" | "xl";
 
@@ -137,14 +138,14 @@ export function SidePanelHeader({
       )}
     >
       <div className="min-w-0 flex-1">{children}</div>
-      <button
+      <Tooltip content="Cerrar panel"><button
         type="button"
         onClick={onClose}
         aria-label="Cerrar"
         className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-700"
       >
         <XIcon />
-      </button>
+      </button></Tooltip>
     </div>
   );
 }

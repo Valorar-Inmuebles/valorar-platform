@@ -7,7 +7,10 @@ import {
   IconPlus,
 } from "@/components/layout/icons";
 import { getPublicWebBaseUrl } from "@/lib/property/publishability";
-import { buildAttentionListHref, buildPropertyListHref } from "@/lib/property/property-list-url";
+import {
+  buildAttentionListHref,
+  buildPropertyListHref,
+} from "@/lib/property/property-list-url";
 import { cn } from "@/lib/cn";
 
 const ACTIONS: Array<{
@@ -38,7 +41,7 @@ export function DashboardQuickActions() {
   const publicWebUrl = getPublicWebBaseUrl();
 
   return (
-    <section className="space-y-2">
+    <section className="space-y-3">
       <div>
         <h2 className="text-sm font-semibold text-foreground">
           Acciones rápidas
@@ -52,10 +55,10 @@ export function DashboardQuickActions() {
             key={action.href}
             href={action.href}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition",
+              "admin-v2-action inline-flex h-8 items-center gap-1.5 px-3 text-xs font-medium transition",
               action.primary
-                ? "bg-primary text-primary-foreground hover:opacity-90"
-                : "bg-white text-foreground ring-1 ring-border/70 hover:ring-primary/25",
+                ? "admin-v2-action-primary hover:opacity-80"
+                : "bg-white text-foreground hover:bg-surface-alt",
             )}
           >
             <span
@@ -76,7 +79,7 @@ export function DashboardQuickActions() {
             href={publicWebUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-2 text-sm font-medium text-foreground ring-1 ring-border/70 transition hover:ring-primary/25"
+            className="admin-v2-action inline-flex h-8 items-center gap-1.5 bg-white px-3 text-xs font-medium text-foreground transition hover:bg-surface-alt"
           >
             <span
               aria-hidden

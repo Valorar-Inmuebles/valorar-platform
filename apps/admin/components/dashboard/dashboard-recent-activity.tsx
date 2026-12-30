@@ -47,10 +47,12 @@ function resolveActivityHeadline(item: DashboardActivityItem): string {
   return item.label;
 }
 
-export function DashboardRecentActivity({ items }: DashboardRecentActivityProps) {
+export function DashboardRecentActivity({
+  items,
+}: DashboardRecentActivityProps) {
   return (
-    <Card className="flex h-[22rem] flex-col border-border bg-surface shadow-sm ring-1 ring-black/[0.03]">
-      <CardHeader className="flex-col items-start gap-1 border-border px-5 py-4">
+    <Card className="admin-v2-panel flex h-[22rem] flex-col border-0 ring-0">
+      <CardHeader className="flex-col items-start gap-1 border-border px-4 py-4">
         <CardTitle className="text-sm text-foreground">
           Actividad reciente
         </CardTitle>
@@ -61,17 +63,17 @@ export function DashboardRecentActivity({ items }: DashboardRecentActivityProps)
 
       <CardContent className="min-h-0 flex-1 overflow-y-auto px-0 py-0">
         {items.length === 0 ? (
-          <p className="m-5 rounded-lg px-4 py-3.5 text-sm text-muted ring-1 ring-border/70">
+          <p className="m-4 rounded-lg px-4 py-3 text-xs text-muted ring-1 ring-border/70">
             Sin actividad reciente. Creá una propiedad o completá el catálogo.
           </p>
         ) : (
           <ol className="divide-y divide-border">
             {items.map((item) => (
-              <li key={item.id} className="px-5 py-3.5">
+              <li key={item.id} className="px-4 py-3">
                 <div className="flex items-start gap-3">
                   <span
                     aria-hidden
-                    className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface-alt text-brand-green/80 ring-1 ring-border/50"
+                    className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-md bg-surface-alt text-muted"
                   >
                     <ActivityIcon type={item.type} className="size-[1.05rem]" />
                   </span>
@@ -79,12 +81,13 @@ export function DashboardRecentActivity({ items }: DashboardRecentActivityProps)
                     <p className="text-xs text-muted">
                       {formatRelativeTime(item.timestamp)}
                     </p>
-                    <p className="mt-0.5 text-sm font-medium text-foreground">
+                    <p className="mt-0.5 text-xs font-medium text-foreground">
                       {resolveActivityHeadline(item)}
                     </p>
                     <Link
                       href={`/propiedades/${item.propertyId}`}
-                      className="mt-0.5 block truncate text-sm text-primary underline-offset-2 hover:underline"
+                      prefetch={false}
+                      className="mt-0.5 block truncate text-xs text-primary underline-offset-2 hover:underline"
                     >
                       {item.propertyTitle}
                       {item.detail ? ` · ${item.detail}` : ""}

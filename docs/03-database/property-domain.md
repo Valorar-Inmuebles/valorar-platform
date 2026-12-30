@@ -1,5 +1,17 @@
 # Property Domain
 
+> **Estado al cierre G2-PROPERTY-CLOSE (2026-12-28):** las tres migraciones de catálogo G2, superficies/precios y estados comerciales/publicación están aplicadas exclusivamente en Neon Development original (**47/47**). La UAT funcional de Propiedades fue aprobada por comunicación del operador. Los párrafos siguientes que dicen «preparada/pendiente» describen gates anteriores; la activación de reglas `ENFORCED` del catálogo y los tipos HOTEL/BusinessTransfer no están incluidos en este cierre.
+
+> Evolución G2-COM-01 (migración preparada, pendiente de aplicación): ver [estados comerciales y publicación independiente](../04-modules/property-commercial-publication.md). `publicationEnabled Boolean @default(false)`, `publicationDecidedAt DateTime?` y `SUSPENDED` se incorporan a `PropertyListing` sin cambiar `Property.isActive` ni relaciones.
+
+> Esta es la representación persistida vigente. La evolución funcional aprobada
+> (schema y catálogo inicializados en Neon Development original, sin habilitación funcional) está en
+> [`../04-modules/real-estate-v2-functional.md`](../04-modules/real-estate-v2-functional.md);
+> alternativas y gates en
+> [`../09-roadmap/real-estate-v2-technical-plan.md`](../09-roadmap/real-estate-v2-technical-plan.md).
+>
+> G2 (2026-12-21): schema y migración **aplicados sólo en Development**, con metadatos G2 inicializados y `ruleState=LEGACY`, sin cambio de contrato; la descripción v1 siguiente conserva la semántica funcional vigente y describe los demás ambientes no migrados. `Property.subtypeId?` y metadatos aditivos del catálogo están descritos en `real-estate-v2-g2-catalog-proposal.md`. No se incorporó HOTEL al enum por impacto en validación API.
+
 Versión: v1 (migrada)
 
 Estado: migrado (`202606150001_property_foundation`).
@@ -90,11 +102,13 @@ TO_RENOVATE         → A refaccionar
 
 ### Información física
 
+**G1-SUP-03 (aplicado sólo en Neon Development original):** `totalArea Decimal(14,2)?` conserva m² y valores históricos, incluidos los de significado desconocido. LAND/FIELD lo capturan como «Superficie del terreno»; el resto como «Superficie total». FIELD admite entrada m² o ha (hasta seis decimales, conversión exacta 1 ha = 10.000 m²), con `totalAreaUnit?` M2/HA sólo para nuevas capturas explícitas; históricos NULL no se clasifican. Nuevos `semiCoveredArea Decimal(10,2)?` y `propertyPlantCount Int?` (1–999), sin backfill ni requisitos de publicación. Matriz: [`../09-roadmap/g1-sup-02-implementation-report.md`](../09-roadmap/g1-sup-02-implementation-report.md); aplicación: [`../09-roadmap/g1-sup-03-application-report.md`](../09-roadmap/g1-sup-03-application-report.md).
+
 | Grupo        | Campos                                              |
 | ------------ | --------------------------------------------------- |
-| Superficies  | totalArea, coveredArea, uncoveredArea               |
+| Superficies  | totalArea, totalAreaUnit, coveredArea, semiCoveredArea, uncoveredArea |
 | Terreno      | lotFront, lotDepth                                  |
-| Distribución | rooms, bedrooms, bathrooms, halfBathrooms, parkingSpaces |
+| Distribución | rooms, bedrooms, bathrooms, halfBathrooms, parkingSpaces, propertyPlantCount |
 | Características | yearBuilt, orientation, layout, brightness       |
 | Ubicación    | street, streetNumber, floor, apartment, neighborhood, city, province, country, postalCode, latitude, longitude |
 | Geocoding (opcional) | googlePlaceId, formattedAddress, geocodeSource, geocodeAccuracy |
@@ -170,8 +184,8 @@ Múltiples precios por publicación. Monedas: `ARS`, `USD`.
 
 ```txt
 SALE
-├── USD 200.000 (isPrimary, label: "contado")
-└── USD 220.000 (label: "financiado")
+├── USD 200.000 (isPrimary)
+└── ARS 260.000.000
 
 TEMPORARY_RENT
 ├── ARS 1.400.000 (isPrimary)
@@ -180,7 +194,7 @@ TEMPORARY_RENT
 
 Un precio `isPrimary` por publicación para visualización en web. Cuando existen precios, debe haber **exactamente uno** con `isPrimary = true`.
 
-Múltiples precios en la **misma moneda** son válidos si se distinguen por `label` (ej. contado vs financiado).
+Refinamiento G2: un precio por moneda y listing; `currency` permanece inmutable después del alta. El API serializa INSERT con advisory lock transaccional y responde 409 ante duplicados; `label` histórico se conserva. G1-SUP-03 aplicó `UNIQUE(listingId,currency)` en PostgreSQL/Prisma **sólo en Development original**. Auditoría de solo lectura inmediatamente anterior (2026-12-27): 120 precios, 120 listings, cero grupos duplicados; postflight idéntico. Otros entornos requieren aplicación controlada propia.
 
 ### Reglas operativas
 
@@ -247,7 +261,7 @@ Compartición entre agentes del mismo tenant.
 | `tenantId` consistente Property → Listing → Price | Aplicación |
 | Exactamente un `isPrimary` por publicación (si hay precios) | Aplicación |
 | Listing `ACTIVE` requiere al menos un precio | Aplicación |
-| Múltiples precios misma moneda con `label` distinto | Aplicación (permitido) |
+| Un precio por moneda y listing | API; DB tras aplicar G1-SUP-02 |
 | Una sola `isCover` por propiedad | Aplicación |
 | Solo features `isActive = true` asignables | Aplicación |
 | Slug generado al crear; estable tras publicación | Aplicación |

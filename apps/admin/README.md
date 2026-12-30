@@ -102,7 +102,7 @@ apps/admin/
 | PropertyListing | `/propiedades/[id]/publicaciones/**` | ✅ |
 | PropertyPrice | `/…/publicaciones/[listingId]/precios` | ✅ |
 | PropertyImage | `/propiedades/[id]/imagenes` | ✅ |
-| Publicabilidad web | Panel en ficha + columna Web | ✅ |
+| Publicabilidad web | Visibilidad y requisitos por operación comercial + columna Web | ✅ |
 
 Patrón: Server Components → `lib/api/*.ts` → NestJS; mutaciones vía Server Actions.
 

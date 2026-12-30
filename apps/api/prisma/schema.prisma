@@ -47,6 +47,7 @@ model Tenant {
   propertyFeatureAssignments            PropertyFeatureAssignment[]
   propertyAgentAccess                   PropertyAgentAccess[]
   developments                          Development[]
+  developmentPublicationEvents          DevelopmentPublicationEvent[]
   developmentImages                     DevelopmentImage[]
   developmentFeatureAssignments         DevelopmentFeatureAssignment[]
   developmentTypologies                 DevelopmentTypology[]
@@ -116,6 +117,9 @@ model User {
   cancelledRentalOccurrences RentalObligationOccurrence[] @relation("RentalOccurrenceCanceller")
   recordedRentValueRevisions RentalRentValueRevision[]    @relation("RentalRentValueRevisionRecorder")
   rentalContractEvents       RentalContractEvent[]        @relation("RentalContractEventActor")
+  geoCorrespondenceReviews   GeoCorrespondence[]          @relation("GeoCorrespondenceReviewer")
+  geoCatalogOperations       GeoCatalogOperation[]        @relation("GeoCatalogOperator")
+  propertyCatalogChanges     PropertyCatalogChange[]      @relation("PropertyCatalogActor")
 
   acknowledgedInboundMessages CommunicationInboundMessage[] @relation("RentalInboundAcknowledger")
 
@@ -359,6 +363,7 @@ enum PropertyListingStatus {
   DRAFT
   ACTIVE
   PAUSED
+  SUSPENDED
   RESERVED
   CLOSED
 }
@@ -368,11 +373,34 @@ enum Currency {
   USD
 }
 
+enum PropertyAreaUnit {
+  M2
+  HA
+}
+
 enum PropertyFeatureCategory {
   GENERAL
   SERVICE
   ROOM
   AMENITY
+}
+
+// G2 metadata remains inert until the API explicitly enables catalog rules.
+enum PropertyFeatureRuleState {
+  LEGACY
+  ENFORCED
+}
+
+enum PropertyFeatureSelectionMode {
+  SINGLE
+  MULTIPLE
+}
+
+enum PropertyFeatureContext {
+  PROPERTY
+  BUILDING
+  DEVELOPMENT
+  DEVELOPMENT_TYPOLOGY
 }
 
 enum Orientation {
@@ -437,45 +465,52 @@ model Property {
   description  String? @db.Text
 
   propertyType PropertyType
+  subtypeId    String?
+  subtype      PropertySubtype?   @relation(fields: [subtypeId], references: [id], onDelete: Restrict)
   condition    PropertyCondition?
 
   isActive Boolean @default(true)
 
-  street           String?
-  streetNumber     String?
-  floor            String?
-  apartment        String?
-  neighborhood     String?
-  city             String
-  province         String?
-  country          String           @default("AR")
-  countryId        String?
-  provinceId       String?
-  localityId       String?
-  neighborhoodId   String?
-  geoCountry       Country?         @relation(fields: [countryId], references: [id], onDelete: SetNull)
-  geoProvince      Province?        @relation(fields: [provinceId], references: [id], onDelete: SetNull)
-  geoLocality      Locality?        @relation(fields: [localityId], references: [id], onDelete: SetNull)
-  geoNeighborhood  Neighborhood?    @relation(fields: [neighborhoodId], references: [id], onDelete: SetNull)
-  postalCode       String?
-  latitude         Decimal?         @db.Decimal(10, 7)
-  longitude        Decimal?         @db.Decimal(10, 7)
-  googlePlaceId    String?
-  formattedAddress String?
-  geocodeSource    GeocodeSource?
-  geocodeAccuracy  GeocodeAccuracy?
+  street             String?
+  streetNumber       String?
+  floor              String?
+  apartment          String?
+  neighborhood       String?
+  city               String
+  province           String?
+  country            String           @default("AR")
+  countryId          String?
+  provinceId         String?
+  localityId         String?
+  neighborhoodId     String?
+  subNeighborhoodId  String?
+  geoCountry         Country?         @relation(fields: [countryId], references: [id], onDelete: SetNull)
+  geoProvince        Province?        @relation(fields: [provinceId], references: [id], onDelete: SetNull)
+  geoLocality        Locality?        @relation(fields: [localityId], references: [id], onDelete: SetNull)
+  geoNeighborhood    Neighborhood?    @relation(fields: [neighborhoodId], references: [id], onDelete: SetNull)
+  geoSubNeighborhood SubNeighborhood? @relation(fields: [subNeighborhoodId], references: [id], onDelete: SetNull)
+  postalCode         String?
+  latitude           Decimal?         @db.Decimal(10, 7)
+  longitude          Decimal?         @db.Decimal(10, 7)
+  googlePlaceId      String?
+  formattedAddress   String?
+  geocodeSource      GeocodeSource?
+  geocodeAccuracy    GeocodeAccuracy?
 
-  totalArea     Decimal? @db.Decimal(10, 2)
-  coveredArea   Decimal? @db.Decimal(10, 2)
-  uncoveredArea Decimal? @db.Decimal(10, 2)
-  lotFront      Decimal? @db.Decimal(10, 2)
-  lotDepth      Decimal? @db.Decimal(10, 2)
+  totalArea       Decimal?          @db.Decimal(14, 2)
+  totalAreaUnit   PropertyAreaUnit?
+  coveredArea     Decimal?          @db.Decimal(10, 2)
+  semiCoveredArea Decimal?          @db.Decimal(10, 2)
+  uncoveredArea   Decimal?          @db.Decimal(10, 2)
+  lotFront        Decimal?          @db.Decimal(10, 2)
+  lotDepth        Decimal?          @db.Decimal(10, 2)
 
-  rooms         Int?
-  bedrooms      Int?
-  bathrooms     Int?
-  halfBathrooms Int?
-  parkingSpaces Int?
+  rooms              Int?
+  bedrooms           Int?
+  bathrooms          Int?
+  halfBathrooms      Int?
+  parkingSpaces      Int?
+  propertyPlantCount Int?
 
   yearBuilt   Int?
   orientation Orientation?
@@ -505,7 +540,9 @@ model Property {
   @@index([provinceId])
   @@index([localityId])
   @@index([neighborhoodId])
+  @@index([subNeighborhoodId])
   @@index([tenantId, propertyType])
+  @@index([tenantId, propertyType, subtypeId])
   @@index([tenantId, condition])
   @@index([tenantId, updatedAt])
 }
@@ -561,6 +598,11 @@ model PropertyListing {
   listingType PropertyListingType
   status      PropertyListingStatus @default(DRAFT)
 
+  /// Explicit web choice; historical visibility is snapshotted at migration time.
+  publicationEnabled   Boolean   @default(false)
+  /// NULL for historical rows; never infer operator consent from legacy visibility.
+  publicationDecidedAt DateTime?
+
   expensesAmount   Decimal?  @db.Decimal(12, 2)
   expensesCurrency Currency?
   isFeatured       Boolean   @default(false)
@@ -597,6 +639,7 @@ model PropertyPrice {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  @@unique([listingId, currency])
   @@index([tenantId])
   @@index([listingId])
 }
@@ -681,6 +724,74 @@ model PropertyImage {
   @@index([propertyId, sortOrder])
 }
 
+// Presentation of the existing enum; this table does not replace Property.propertyType.
+model PropertyTypeCatalog {
+  code      PropertyType @id
+  label     String
+  sortOrder Int          @default(0)
+  isActive  Boolean      @default(true)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  @@index([isActive, sortOrder])
+}
+
+model PropertySubtype {
+  id        String   @id @default(cuid())
+  code      String   @unique
+  name      String
+  sortOrder Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  types      PropertySubtypeType[]
+  properties Property[]
+
+  @@index([isActive, sortOrder, id])
+}
+
+model PropertySubtypeType {
+  subtypeId    String
+  subtype      PropertySubtype @relation(fields: [subtypeId], references: [id], onDelete: Restrict)
+  propertyType PropertyType
+
+  @@id([subtypeId, propertyType])
+  @@index([propertyType, subtypeId])
+}
+
+model PropertyFeatureGroup {
+  id        String   @id @default(cuid())
+  code      String   @unique
+  name      String
+  sortOrder Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  features   PropertyFeature[]
+  optionSets PropertyFeatureOptionSet[]
+
+  @@index([isActive, sortOrder, id])
+}
+
+model PropertyFeatureOptionSet {
+  id            String                       @id @default(cuid())
+  code          String                       @unique
+  name          String
+  groupId       String
+  group         PropertyFeatureGroup         @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  selectionMode PropertyFeatureSelectionMode
+  isActive      Boolean                      @default(true)
+  createdAt     DateTime                     @default(now())
+  updatedAt     DateTime                     @updatedAt
+
+  features PropertyFeature[]
+
+  @@unique([groupId, id])
+  @@index([groupId, isActive, code])
+}
+
 model PropertyFeature {
   id String @id @default(cuid())
 
@@ -688,8 +799,14 @@ model PropertyFeature {
   slug     String                  @unique
   category PropertyFeatureCategory
 
-  isActive  Boolean @default(true)
-  sortOrder Int     @default(0)
+  isActive     Boolean                   @default(true)
+  sortOrder    Int                       @default(0)
+  isFilterable Boolean                   @default(false)
+  ruleState    PropertyFeatureRuleState  @default(LEGACY)
+  groupId      String?
+  group        PropertyFeatureGroup?     @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  optionSetId  String?
+  optionSet    PropertyFeatureOptionSet? @relation(fields: [groupId, optionSetId], references: [groupId, id], onDelete: Restrict)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -697,8 +814,55 @@ model PropertyFeature {
   assignments            PropertyFeatureAssignment[]
   developmentAssignments DevelopmentFeatureAssignment[]
   typologyAssignments    DevelopmentTypologyFeatureAssignment[]
+  synonyms               PropertyFeatureSynonym[]
+  applicability          PropertyFeatureApplicability[]
 
   @@index([category])
+  @@index([groupId, isActive, sortOrder, id])
+  @@index([optionSetId, sortOrder, id])
+}
+
+model PropertyFeatureSynonym {
+  id             String          @id @default(cuid())
+  featureId      String
+  feature        PropertyFeature @relation(fields: [featureId], references: [id], onDelete: Restrict)
+  term           String
+  normalizedTerm String
+  createdAt      DateTime        @default(now())
+
+  @@unique([featureId, normalizedTerm])
+  @@index([normalizedTerm, featureId])
+}
+
+model PropertyFeatureApplicability {
+  id           String                 @id @default(cuid())
+  featureId    String
+  feature      PropertyFeature        @relation(fields: [featureId], references: [id], onDelete: Restrict)
+  context      PropertyFeatureContext
+  propertyType PropertyType?
+  isActive     Boolean                @default(true)
+  createdAt    DateTime               @default(now())
+  updatedAt    DateTime               @updatedAt
+
+  @@unique([featureId, context, propertyType])
+  @@index([context, propertyType, isActive, featureId])
+  @@index([featureId, context])
+}
+
+// Global catalog audit; no tenantId because changes apply platform-wide.
+model PropertyCatalogChange {
+  id          String   @id @default(cuid())
+  entityKind  String
+  entityId    String
+  action      String
+  actorUserId String
+  actor       User     @relation("PropertyCatalogActor", fields: [actorUserId], references: [id], onDelete: Restrict)
+  before      Json?
+  after       Json?
+  createdAt   DateTime @default(now())
+
+  @@index([entityKind, entityId, createdAt])
+  @@index([actorUserId, createdAt])
 }
 
 model PropertyFeatureAssignment {
@@ -751,35 +915,38 @@ model PropertyAgentAccess {
 }
 
 model Country {
-  id              String           @id @default(cuid())
-  name            String
-  iso2            String           @unique
-  slug            String           @unique
-  search          String
-  createdAt       DateTime         @default(now())
-  updatedAt       DateTime         @updatedAt
-  provinces       Province[]
-  properties      Property[]
-  developments    Development[]
-  rentalContracts RentalContract[] @relation("RentalContractCountry")
+  id                 String              @id @default(cuid())
+  name               String
+  iso2               String              @unique
+  slug               String              @unique
+  search             String
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+  provinces          Province[]
+  properties         Property[]
+  developments       Development[]
+  rentalContracts    RentalContract[]    @relation("RentalContractCountry")
+  geoCorrespondences GeoCorrespondence[] @relation("GeoCountryTarget")
 
   @@index([search])
 }
 
 model Province {
-  id              String           @id @default(cuid())
-  countryId       String
-  country         Country          @relation(fields: [countryId], references: [id], onDelete: Restrict)
-  name            String
-  isoCode         String?
-  slug            String
-  search          String
-  createdAt       DateTime         @default(now())
-  updatedAt       DateTime         @updatedAt
-  localities      Locality[]
-  properties      Property[]
-  developments    Development[]
-  rentalContracts RentalContract[] @relation("RentalContractProvince")
+  id                 String              @id @default(cuid())
+  countryId          String
+  country            Country             @relation(fields: [countryId], references: [id], onDelete: Restrict)
+  name               String
+  isoCode            String?
+  slug               String
+  search             String
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+  localities         Locality[]
+  departments        Department[]
+  geoCorrespondences GeoCorrespondence[] @relation("GeoProvinceTarget")
+  properties         Property[]
+  developments       Development[]
+  rentalContracts    RentalContract[]    @relation("RentalContractProvince")
 
   @@unique([countryId, name])
   @@unique([countryId, slug])
@@ -787,44 +954,185 @@ model Province {
   @@index([search])
 }
 
-model Locality {
-  id              String           @id @default(cuid())
-  provinceId      String
-  province        Province         @relation(fields: [provinceId], references: [id], onDelete: Restrict)
-  name            String
-  postalCode      String?
-  slug            String
-  search          String
-  createdAt       DateTime         @default(now())
-  updatedAt       DateTime         @updatedAt
-  neighborhoods   Neighborhood[]
-  properties      Property[]
-  developments    Development[]
-  rentalContracts RentalContract[] @relation("RentalContractLocality")
+enum DepartmentKind {
+  PARTIDO
+  DEPARTMENT
+  COMMUNE
+  OTHER
+}
 
-  @@unique([provinceId, name])
+enum LocalityCatalogStatus {
+  LEGACY_PENDING
+  V2_SELECTABLE
+}
+
+model Department {
+  id                 String              @id @default(cuid())
+  provinceId         String
+  province           Province            @relation(fields: [provinceId], references: [id], onDelete: Restrict)
+  kind               DepartmentKind
+  name               String
+  slug               String
+  search             String
+  isActive           Boolean             @default(true)
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+  localities         Locality[]
+  geoCorrespondences GeoCorrespondence[] @relation("GeoDepartmentTarget")
+
+  @@unique([id, provinceId])
   @@unique([provinceId, slug])
+  @@index([provinceId, search])
+}
+
+model Locality {
+  id                 String                @id @default(cuid())
+  provinceId         String
+  province           Province              @relation(fields: [provinceId], references: [id], onDelete: Restrict)
+  departmentId       String?
+  department         Department?           @relation(fields: [departmentId, provinceId], references: [id, provinceId], onDelete: Restrict, onUpdate: Restrict)
+  catalogStatus      LocalityCatalogStatus @default(LEGACY_PENDING)
+  legacyVisible      Boolean               @default(true)
+  isActive           Boolean               @default(true)
+  name               String
+  postalCode         String?
+  slug               String
+  search             String
+  createdAt          DateTime              @default(now())
+  updatedAt          DateTime              @updatedAt
+  neighborhoods      Neighborhood[]
+  properties         Property[]
+  developments       Development[]
+  rentalContracts    RentalContract[]      @relation("RentalContractLocality")
+  geoCorrespondences GeoCorrespondence[]   @relation("GeoLocalityTarget")
+
+  @@unique([provinceId, slug])
+  @@unique([provinceId, departmentId, name])
   @@index([provinceId])
+  @@index([departmentId, provinceId])
+  @@index([departmentId, catalogStatus, name])
   @@index([search])
 }
 
 model Neighborhood {
-  id              String           @id @default(cuid())
-  localityId      String
-  locality        Locality         @relation(fields: [localityId], references: [id], onDelete: Restrict)
-  name            String
-  slug            String
-  search          String
-  createdAt       DateTime         @default(now())
-  updatedAt       DateTime         @updatedAt
-  properties      Property[]
-  developments    Development[]
-  rentalContracts RentalContract[] @relation("RentalContractNeighborhood")
+  id                 String              @id @default(cuid())
+  localityId         String
+  locality           Locality            @relation(fields: [localityId], references: [id], onDelete: Restrict)
+  name               String
+  slug               String
+  search             String
+  isActive           Boolean             @default(true)
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+  properties         Property[]
+  developments       Development[]
+  rentalContracts    RentalContract[]    @relation("RentalContractNeighborhood")
+  subNeighborhoods   SubNeighborhood[]
+  geoCorrespondences GeoCorrespondence[] @relation("GeoNeighborhoodTarget")
 
   @@unique([localityId, name])
   @@unique([localityId, slug])
   @@index([localityId])
   @@index([search])
+}
+
+model SubNeighborhood {
+  id                 String              @id @default(cuid())
+  neighborhoodId     String
+  neighborhood       Neighborhood        @relation(fields: [neighborhoodId], references: [id], onDelete: Restrict)
+  name               String
+  slug               String
+  search             String
+  isActive           Boolean             @default(true)
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+  properties         Property[]
+  developments       Development[]
+  geoCorrespondences GeoCorrespondence[] @relation("GeoSubNeighborhoodTarget")
+
+  @@unique([neighborhoodId, slug])
+  @@index([neighborhoodId, search])
+}
+
+// Minimal global SU operation record; the geographic catalog is shared across tenants.
+model GeoCatalogOperation {
+  id          String   @id @default(cuid())
+  actorUserId String
+  actor       User     @relation("GeoCatalogOperator", fields: [actorUserId], references: [id], onDelete: Restrict)
+  entityType  String
+  entityId    String
+  action      String
+  createdAt   DateTime @default(now())
+
+  @@index([entityType, entityId, createdAt])
+}
+
+enum GeoCorrespondenceStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum GeoCorrespondenceRelation {
+  IDENTITY
+  BROADER
+  NARROWER
+  OVERLAPS
+  RELATED
+}
+
+model GeoExternalRecord {
+  id               String              @id @default(cuid())
+  source           String
+  objectType       String
+  externalId       String
+  datasetVersion   String
+  originalName     String?
+  originalClass    String?
+  externalParentId String?
+  sourceReference  String?
+  license          String?
+  capturedAt       DateTime
+  createdAt        DateTime            @default(now())
+  correspondences  GeoCorrespondence[]
+
+  @@unique([source, objectType, externalId, datasetVersion])
+}
+
+model GeoCorrespondence {
+  id                String                    @id @default(cuid())
+  externalRecordId  String
+  externalRecord    GeoExternalRecord         @relation(fields: [externalRecordId], references: [id], onDelete: Restrict)
+  countryId         String?
+  country           Country?                  @relation("GeoCountryTarget", fields: [countryId], references: [id], onDelete: Restrict)
+  provinceId        String?
+  province          Province?                 @relation("GeoProvinceTarget", fields: [provinceId], references: [id], onDelete: Restrict)
+  departmentId      String?
+  department        Department?               @relation("GeoDepartmentTarget", fields: [departmentId], references: [id], onDelete: Restrict)
+  localityId        String?
+  locality          Locality?                 @relation("GeoLocalityTarget", fields: [localityId], references: [id], onDelete: Restrict)
+  neighborhoodId    String?
+  neighborhood      Neighborhood?             @relation("GeoNeighborhoodTarget", fields: [neighborhoodId], references: [id], onDelete: Restrict)
+  subNeighborhoodId String?
+  subNeighborhood   SubNeighborhood?          @relation("GeoSubNeighborhoodTarget", fields: [subNeighborhoodId], references: [id], onDelete: Restrict)
+  relation          GeoCorrespondenceRelation
+  status            GeoCorrespondenceStatus   @default(PENDING)
+  method            String?
+  evidence          Json?
+  reviewedById      String?
+  reviewedBy        User?                     @relation("GeoCorrespondenceReviewer", fields: [reviewedById], references: [id], onDelete: Restrict)
+  reviewedAt        DateTime?
+  createdAt         DateTime                  @default(now())
+  updatedAt         DateTime                  @updatedAt
+
+  @@index([externalRecordId, status])
+  @@index([countryId])
+  @@index([provinceId])
+  @@index([departmentId])
+  @@index([localityId])
+  @@index([neighborhoodId])
+  @@index([subNeighborhoodId])
+  @@index([reviewedById])
 }
 
 enum DevelopmentStatus {
@@ -851,27 +1159,33 @@ model Development {
 
   isActive Boolean @default(true)
 
-  street           String?
-  streetNumber     String?
-  neighborhood     String?
-  city             String
-  province         String?
-  country          String           @default("AR")
-  countryId        String?
-  provinceId       String?
-  localityId       String?
-  neighborhoodId   String?
-  geoCountry       Country?         @relation(fields: [countryId], references: [id], onDelete: SetNull)
-  geoProvince      Province?        @relation(fields: [provinceId], references: [id], onDelete: SetNull)
-  geoLocality      Locality?        @relation(fields: [localityId], references: [id], onDelete: SetNull)
-  geoNeighborhood  Neighborhood?    @relation(fields: [neighborhoodId], references: [id], onDelete: SetNull)
-  postalCode       String?
-  latitude         Decimal?         @db.Decimal(10, 7)
-  longitude        Decimal?         @db.Decimal(10, 7)
-  googlePlaceId    String?
-  formattedAddress String?
-  geocodeSource    GeocodeSource?
-  geocodeAccuracy  GeocodeAccuracy?
+  /// Independent web decision. Historical visibility is snapshotted by G2-DEV-01.
+  publicationEnabled   Boolean   @default(false)
+  publicationDecidedAt DateTime?
+
+  street             String?
+  streetNumber       String?
+  neighborhood       String?
+  city               String
+  province           String?
+  country            String           @default("AR")
+  countryId          String?
+  provinceId         String?
+  localityId         String?
+  neighborhoodId     String?
+  subNeighborhoodId  String?
+  geoCountry         Country?         @relation(fields: [countryId], references: [id], onDelete: SetNull)
+  geoProvince        Province?        @relation(fields: [provinceId], references: [id], onDelete: SetNull)
+  geoLocality        Locality?        @relation(fields: [localityId], references: [id], onDelete: SetNull)
+  geoNeighborhood    Neighborhood?    @relation(fields: [neighborhoodId], references: [id], onDelete: SetNull)
+  geoSubNeighborhood SubNeighborhood? @relation(fields: [subNeighborhoodId], references: [id], onDelete: SetNull)
+  postalCode         String?
+  latitude           Decimal?         @db.Decimal(10, 7)
+  longitude          Decimal?         @db.Decimal(10, 7)
+  googlePlaceId      String?
+  formattedAddress   String?
+  geocodeSource      GeocodeSource?
+  geocodeAccuracy    GeocodeAccuracy?
 
   priceFrom            Decimal?  @db.Decimal(14, 2)
   currency             Currency?
@@ -891,8 +1205,10 @@ model Development {
   images             DevelopmentImage[]
   featureAssignments DevelopmentFeatureAssignment[]
   typologies         DevelopmentTypology[]
+  publicationEvents  DevelopmentPublicationEvent[]
 
   @@unique([tenantId, slug])
+  @@unique([tenantId, id])
   @@unique([tenantId, internalCode])
   @@index([tenantId])
   @@index([tenantId, createdById])
@@ -904,9 +1220,24 @@ model Development {
   @@index([provinceId])
   @@index([localityId])
   @@index([neighborhoodId])
+  @@index([subNeighborhoodId])
   @@index([tenantId, status])
   @@index([tenantId, sortOrder])
   @@index([tenantId, updatedAt])
+}
+
+model DevelopmentPublicationEvent {
+  id              String      @id @default(cuid())
+  tenantId        String
+  tenant          Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  developmentId   String
+  development     Development @relation(fields: [tenantId, developmentId], references: [tenantId, id], onDelete: Cascade)
+  actorUserId     String
+  previousEnabled Boolean
+  enabled         Boolean
+  createdAt       DateTime    @default(now())
+
+  @@index([tenantId, developmentId, createdAt])
 }
 
 model DevelopmentImage {

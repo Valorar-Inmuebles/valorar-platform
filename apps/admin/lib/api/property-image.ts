@@ -77,3 +77,9 @@ export async function deletePropertyImage(
     cache: "no-store",
   });
 }
+
+export async function deletePropertyImages(propertyId: string, ids: string[]): Promise<AdminPropertyImage[]> {
+  return apiFetch<AdminPropertyImage[]>('/property-images/batch/remove', {
+    method: 'DELETE', body: JSON.stringify({ propertyId, ids }), cache: 'no-store',
+  });
+}

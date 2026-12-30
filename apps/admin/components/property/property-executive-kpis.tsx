@@ -8,14 +8,12 @@ import {
   IconTag,
 } from "@/components/layout/icons";
 import type { PropertyExecutiveSnapshot } from "@/lib/property/property-executive";
-import type { PropertyPublishabilitySummary } from "@/lib/property/publishability";
 import { propertySubNavHref } from "@/lib/property/navigation";
 import { cn } from "@/lib/cn";
 
 type PropertyExecutiveKpisProps = {
   propertyId: string;
   snapshot: PropertyExecutiveSnapshot;
-  publishability: PropertyPublishabilitySummary;
 };
 
 type KpiCardProps = {
@@ -65,7 +63,7 @@ function KpiCard({ icon, label, value, hint, href, tone = "default" }: KpiCardPr
   }
 
   return (
-    <Link href={href} className="block min-w-0">
+    <Link href={href} prefetch={false} className="block min-w-0">
       {content}
     </Link>
   );
@@ -74,15 +72,13 @@ function KpiCard({ icon, label, value, hint, href, tone = "default" }: KpiCardPr
 export function PropertyExecutiveKpis({
   propertyId,
   snapshot,
-  publishability,
 }: PropertyExecutiveKpisProps) {
-  const publishableCount = publishability.listings.filter(
-    (listing) => listing.isPublishable,
-  ).length;
-  const totalListings = publishability.listings.length;
+  const eligibleCount = snapshot.eligibleOperationsCount;
+  const visibleCount = snapshot.visibleOperationsCount;
+  const totalListings = snapshot.totalOperationsCount;
 
   const publishableTone =
-    publishableCount > 0
+    eligibleCount > 0
       ? "success"
       : totalListings > 0
         ? "warning"
@@ -97,22 +93,28 @@ export function PropertyExecutiveKpis({
   const seoTone = snapshot.seo.isReady ? "success" : "warning";
 
   return (
-    <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-5">
+    <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-6">
       <KpiCard
         icon={<IconCheckCircle className={kpiIconClassName} />}
-        label="Publicable"
+        label="Aptas para publicar"
         value={
           totalListings === 0
             ? "Sin operaciones"
-            : `${publishableCount}/${totalListings}`
+            : `${eligibleCount}/${totalListings}`
         }
         hint={
-          publishability.isAnyPublishable
-            ? "Visible en web"
-            : "Requisitos pendientes"
+          eligibleCount > 0 ? "Cumplen requisitos" : "Requisitos pendientes"
         }
         href={propertySubNavHref(propertyId, "general")}
         tone={publishableTone}
+      />
+      <KpiCard
+        icon={<IconGlobe className={kpiIconClassName} />}
+        label="Visibles en web"
+        value={`${visibleCount}/${totalListings}`}
+        hint={visibleCount > 0 ? "Publicación activa" : "Sin publicar"}
+        href={propertySubNavHref(propertyId, "general")}
+        tone={visibleCount > 0 ? "success" : "default"}
       />
       <KpiCard
         icon={<IconTag className={kpiIconClassName} />}

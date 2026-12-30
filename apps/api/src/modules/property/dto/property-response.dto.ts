@@ -8,6 +8,7 @@ import {
   GeocodeSource,
   GeocodeAccuracy,
   PropertyListingType,
+  PropertyAreaUnit,
 } from '../../../../generated/prisma/client';
 import {
   PropertyWithGeoRelations,
@@ -58,6 +59,9 @@ export class PropertyResponseDto {
 
   @ApiProperty({ enum: PropertyType })
   propertyType: PropertyType;
+
+  @ApiPropertyOptional()
+  subtypeId: string | null;
 
   @ApiPropertyOptional({ enum: PropertyCondition })
   condition: PropertyCondition | null;
@@ -116,6 +120,9 @@ export class PropertyResponseDto {
   neighborhoodId: string | null;
 
   @ApiPropertyOptional()
+  subNeighborhoodId: string | null;
+
+  @ApiPropertyOptional()
   provinceName: string | null;
 
   @ApiPropertyOptional()
@@ -148,8 +155,20 @@ export class PropertyResponseDto {
   @ApiPropertyOptional()
   totalArea: number | null;
 
+  @ApiPropertyOptional({ enum: PropertyAreaUnit, nullable: true })
+  totalAreaUnit: PropertyAreaUnit | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    description: 'Exact original hectare magnitude when totalAreaUnit is HA.',
+  })
+  totalAreaHa: string | null;
+
   @ApiPropertyOptional()
   coveredArea: number | null;
+
+  @ApiPropertyOptional()
+  semiCoveredArea: number | null;
 
   @ApiPropertyOptional()
   uncoveredArea: number | null;
@@ -174,6 +193,9 @@ export class PropertyResponseDto {
 
   @ApiPropertyOptional()
   parkingSpaces: number | null;
+
+  @ApiPropertyOptional()
+  propertyPlantCount: number | null;
 
   @ApiPropertyOptional()
   yearBuilt: number | null;
@@ -214,6 +236,7 @@ export class PropertyResponseDto {
       title: property.title,
       description: property.description,
       propertyType: property.propertyType,
+      subtypeId: property.subtypeId,
       condition: property.condition,
       isActive: property.isActive,
       listingTypes:
@@ -231,6 +254,7 @@ export class PropertyResponseDto {
       provinceId: location.provinceId,
       localityId: location.localityId,
       neighborhoodId: location.neighborhoodId,
+      subNeighborhoodId: property.subNeighborhoodId,
       provinceName: location.provinceName,
       localityName: location.localityName,
       neighborhoodName: location.neighborhoodName,
@@ -242,8 +266,21 @@ export class PropertyResponseDto {
       geocodeSource: property.geocodeSource,
       geocodeAccuracy: property.geocodeAccuracy,
       totalArea: property.totalArea != null ? Number(property.totalArea) : null,
+      totalAreaUnit: property.totalAreaUnit,
+      totalAreaHa:
+        property.totalAreaUnit === PropertyAreaUnit.HA &&
+        property.totalArea != null
+          ? property.totalArea
+              .div(10000)
+              .toFixed(6)
+              .replace(/\.?0+$/, '')
+          : null,
       coveredArea:
         property.coveredArea != null ? Number(property.coveredArea) : null,
+      semiCoveredArea:
+        property.semiCoveredArea != null
+          ? Number(property.semiCoveredArea)
+          : null,
       uncoveredArea:
         property.uncoveredArea != null ? Number(property.uncoveredArea) : null,
       lotFront: property.lotFront != null ? Number(property.lotFront) : null,
@@ -253,6 +290,7 @@ export class PropertyResponseDto {
       bathrooms: property.bathrooms,
       halfBathrooms: property.halfBathrooms,
       parkingSpaces: property.parkingSpaces,
+      propertyPlantCount: property.propertyPlantCount,
       yearBuilt: property.yearBuilt,
       orientation: property.orientation,
       layout: property.layout,

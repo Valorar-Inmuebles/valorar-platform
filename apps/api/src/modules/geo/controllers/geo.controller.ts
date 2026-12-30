@@ -4,7 +4,6 @@ import {
   ApiOkResponse,
   ApiOperation,
   ApiParam,
-  ApiQuery,
   ApiTags,
 } from '@nestjs/swagger';
 
@@ -24,6 +23,37 @@ import { GeoService } from '../services/geo.service';
 export class GeoController {
   constructor(private readonly geoService: GeoService) {}
 
+  @Get('v2/countries')
+  findV2Countries() {
+    return this.geoService.findCountries();
+  }
+
+  @Get('v2/localities/:id')
+  findV2Locality(@Param('id') id: string) {
+    return this.geoService.findV2LocalityById(id);
+  }
+
+  @Get('v2/localities/:id/neighborhoods')
+  findV2Neighborhoods(
+    @Param('id') id: string,
+    @Query() query: SearchNeighborhoodsQueryDto,
+  ) {
+    return this.geoService.findV2Neighborhoods(id, query.q, query.limit);
+  }
+
+  @Get('v2/neighborhoods/:id/subneighborhoods')
+  findV2SubNeighborhoods(
+    @Param('id') id: string,
+    @Query() query: SearchNeighborhoodsQueryDto,
+  ) {
+    return this.geoService.findV2SubNeighborhoods(id, query.q, query.limit);
+  }
+
+  @Get('v2/subneighborhoods/:id')
+  findSubNeighborhoodById(@Param('id') id: string) {
+    return this.geoService.findSubNeighborhoodById(id);
+  }
+
   @Get('provinces')
   @ApiOperation({ summary: 'List provinces (Argentina catalog)' })
   @ApiOkResponse({
@@ -33,6 +63,39 @@ export class GeoController {
   })
   findProvinces() {
     return this.geoService.findProvinces();
+  }
+
+  @Get('v2/provinces/:id/departments')
+  @ApiOperation({
+    summary: 'List accredited departments for V2 geographic selectors',
+  })
+  @ApiParam({ name: 'id', type: String })
+  @ApiNotFoundResponse({ description: 'Province not found' })
+  findV2Departments(@Param('id') id: string) {
+    return this.geoService.findV2Departments(id);
+  }
+
+  @Get('v2/provinces/:id/caba-neighborhoods')
+  @ApiOperation({
+    summary: 'List official V2 CABA neighborhoods across communes',
+  })
+  @ApiParam({ name: 'id', type: String })
+  @ApiNotFoundResponse({ description: 'CABA province not found' })
+  findV2CabaNeighborhoods(@Param('id') id: string) {
+    return this.geoService.findV2CabaNeighborhoods(id);
+  }
+
+  @Get('v2/departments/:id/localities')
+  @ApiOperation({
+    summary: 'List V2-selectable localities in an accredited department',
+  })
+  @ApiParam({ name: 'id', type: String })
+  @ApiNotFoundResponse({ description: 'Department not found' })
+  findV2Localities(
+    @Param('id') id: string,
+    @Query() query: SearchLocalitiesQueryDtoForProvince,
+  ) {
+    return this.geoService.findV2Localities(id, query.q, query.limit);
   }
 
   @Get('localities/search')

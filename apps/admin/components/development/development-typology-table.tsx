@@ -2,7 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Button } from "@repo/ui/button";
+import { SystemIcon } from "@repo/icons";
+import { AdminIconButton } from "@/components/shared/admin-icon-button";
+import { AdminTable, AdminTableHead, AdminTableBody, AdminTableRow, AdminTableHeader, AdminTableCell, AdminTableActions } from "@repo/ui/admin-table";
 import { Card, CardContent } from "@repo/ui/card";
 import { ConfirmModal } from "@repo/ui/modal";
 import { useToast } from "@repo/ui/toast";
@@ -51,7 +53,7 @@ export function DevelopmentTypologyTable({
         return;
       }
 
-      toast.success("Unidad eliminada correctamente.");
+      toast.success("Tipología eliminada correctamente.");
       router.refresh();
     });
   };
@@ -60,31 +62,27 @@ export function DevelopmentTypologyTable({
     <>
       <Card>
         <CardContent className="p-0">
-          <div className="overflow-x-auto">
-            <table className="min-w-full text-sm">
-              <thead>
-                <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted">
-                  <th className="px-4 py-3 font-medium">Unidad</th>
-                  <th className="px-4 py-3 font-medium">Unidades</th>
-                  <th className="px-4 py-3 font-medium">Superficie</th>
-                  <th className="px-4 py-3 font-medium">Precio desde</th>
-                  <th className="px-4 py-3 font-medium text-right">Acciones</th>
-                </tr>
-              </thead>
-              <tbody>
+          <AdminTable variant="integrated">
+              <AdminTableHead>
+                <AdminTableRow>
+                  <AdminTableHeader>Tipología</AdminTableHeader>
+                  <AdminTableHeader>Unidades</AdminTableHeader>
+                  <AdminTableHeader>Superficie</AdminTableHeader>
+                  <AdminTableHeader>Precio desde</AdminTableHeader>
+                  <AdminTableHeader className="text-right">Acciones</AdminTableHeader>
+                </AdminTableRow>
+              </AdminTableHead>
+              <AdminTableBody>
                 {typologies.map((typology) => {
-                  const rowPending =
-                    isPending && pendingActionId === typology.id;
                   const units = formatTypologyUnits(typology);
                   const surface = formatTypologySurface(typology);
                   const price = formatTypologyPrice(typology);
 
                   return (
-                    <tr
+                    <AdminTableRow
                       key={typology.id}
-                      className="border-b border-border last:border-b-0 hover:bg-surface-alt"
                     >
-                      <td className="px-4 py-3">
+                      <AdminTableCell>
                         <div className="min-w-0">
                           <p className="font-medium text-foreground">
                             {typology.name}
@@ -95,36 +93,21 @@ export function DevelopmentTypologyTable({
                             </p>
                           ) : null}
                         </div>
-                      </td>
-                      <td className="px-4 py-3 text-muted">{units}</td>
-                      <td className="px-4 py-3 text-muted">{surface}</td>
-                      <td className="px-4 py-3 text-muted">{price}</td>
-                      <td className="px-4 py-3">
-                        <div className="flex justify-end gap-2">
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            disabled={rowPending}
-                            onClick={() => onEdit(typology)}
-                          >
-                            Editar
-                          </Button>
-                          <Button
-                            variant="outline-secondary"
-                            size="sm"
-                            disabled={rowPending}
-                            onClick={() => setDeleteTarget(typology)}
-                          >
-                            Eliminar
-                          </Button>
-                        </div>
-                      </td>
-                    </tr>
+                      </AdminTableCell>
+                      <AdminTableCell className="text-muted">{units ?? "—"}</AdminTableCell>
+                      <AdminTableCell className="text-muted">{surface ?? "—"}</AdminTableCell>
+                      <AdminTableCell className="text-muted">{price ?? "—"}</AdminTableCell>
+                      <AdminTableCell>
+                        <AdminTableActions>
+                          <AdminIconButton label={`Editar ${typology.name}`} icon={<SystemIcon name="edit" className="size-4" />} disabled={isPending} onClick={() => onEdit(typology)} />
+                          <AdminIconButton label={`Eliminar ${typology.name}`} icon={<SystemIcon name="trash2" className="size-4" />} disabled={isPending} onClick={() => setDeleteTarget(typology)} />
+                        </AdminTableActions>
+                      </AdminTableCell>
+                    </AdminTableRow>
                   );
                 })}
-              </tbody>
-            </table>
-          </div>
+              </AdminTableBody>
+          </AdminTable>
         </CardContent>
       </Card>
 
@@ -132,11 +115,11 @@ export function DevelopmentTypologyTable({
         open={deleteTarget != null}
         onClose={() => setDeleteTarget(null)}
         onConfirm={handleDelete}
-        title="Eliminar unidad"
+        title="Eliminar tipología"
         description={
           deleteTarget ? (
             <>
-              ¿Eliminar la unidad <strong>{deleteTarget.name}</strong>?
+              ¿Eliminar la tipología <strong>{deleteTarget.name}</strong>? También se eliminarán sus características asociadas.
             </>
           ) : null
         }

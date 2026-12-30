@@ -32,6 +32,7 @@ import { CreateDevelopmentDto } from '../dto/create-development.dto';
 import { ListDevelopmentsQueryDto } from '../dto/development-query.dto';
 import { DevelopmentResponseDto } from '../dto/development-response.dto';
 import { UpdateDevelopmentDto } from '../dto/update-development.dto';
+import { UpdateDevelopmentPublicationDto } from '../dto/update-development-publication.dto';
 import { DevelopmentService } from '../services/development.service';
 
 @ApiTags('Developments')
@@ -91,6 +92,28 @@ export class DevelopmentController {
     @Body() dto: UpdateDevelopmentDto,
   ) {
     return this.developmentService.update(id, tenantId, dto);
+  }
+
+  @Patch(':id/publication')
+  @RequirePermissions('development.update')
+  @ApiOperation({
+    summary: 'Explicitly publish or withdraw a development from the web',
+  })
+  @ApiParam({ name: 'id', type: String })
+  @ApiBody({ type: UpdateDevelopmentPublicationDto })
+  @ApiOkResponse({ type: DevelopmentResponseDto })
+  decidePublication(
+    @Param('id') id: string,
+    @CurrentTenant() tenantId: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: UpdateDevelopmentPublicationDto,
+  ) {
+    return this.developmentService.decidePublication(
+      id,
+      tenantId,
+      user.id,
+      dto.enabled,
+    );
   }
 
   @Delete(':id')

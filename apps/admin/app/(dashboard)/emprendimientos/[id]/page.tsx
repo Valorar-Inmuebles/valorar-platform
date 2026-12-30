@@ -2,6 +2,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Button } from "@repo/ui/button";
 import { DevelopmentForm } from "@/components/development/development-form";
+import { listDevelopmentFeatureAssignments } from "@/lib/api/development-feature-assignment";
+import { listPropertyFeatures } from "@/lib/api/property-feature";
+import { listTenantCatalog } from "@/lib/api/real-estate-catalog";
 import { DevelopmentPageShell } from "@/components/development/development-page-shell";
 import { ApiErrorPanel } from "@/components/shared/api-error-panel";
 import { ApiError } from "@/lib/api/client";
@@ -17,7 +20,10 @@ export default async function EmprendimientoDetallePage({
   const { id } = await params;
 
   try {
-    const { development } = await loadDevelopmentExecutiveContext(id);
+    const [{ development }, catalog, assignments, groups, features, sets] = await Promise.all([
+      loadDevelopmentExecutiveContext(id), listPropertyFeatures({ isActive: true }), listDevelopmentFeatureAssignments(id),
+      listTenantCatalog("groups"), listTenantCatalog("features"), listTenantCatalog("option-sets"),
+    ]);
 
     return (
       <DevelopmentPageShell developmentId={id} embedded>
@@ -36,7 +42,8 @@ export default async function EmprendimientoDetallePage({
             </Link>
           </div>
 
-          <DevelopmentForm mode="edit" development={development} />
+          <DevelopmentForm mode="edit" development={development} catalog={catalog} assignments={assignments}
+            groups={groups.items} features={features.items} sets={sets.items} />
         </div>
       </DevelopmentPageShell>
     );

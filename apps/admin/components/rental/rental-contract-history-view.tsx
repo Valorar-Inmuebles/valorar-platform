@@ -213,7 +213,7 @@ export function RentalContractHistoryView({
         onClearAll={clear}
       />
       <div className="mt-4">
-        <AdminTable className="min-w-[840px]">
+        <AdminTable className="admin-ui-table min-w-[840px]">
           <AdminTableHead>
             <tr>
               <AdminTableHeader>Fecha y hora</AdminTableHeader>

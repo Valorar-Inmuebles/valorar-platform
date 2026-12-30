@@ -220,7 +220,7 @@ export class RentalCommunicationsFixtureService {
     }
 
     const locality = await this.prisma.locality.findFirst({
-      where: { provinceId: province.id, name: 'Palermo' },
+      where: { provinceId: province.id, name: 'Palermo', legacyVisible: true },
       select: { id: true, name: true },
     });
     if (!locality) {

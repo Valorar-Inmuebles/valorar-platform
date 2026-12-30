@@ -14,8 +14,8 @@ describe("getListingStatusLabel", () => {
   );
 
   it.each([
-    ["SALE", "Activa"],
-    ["RENT", "Activa"],
+    ["SALE", "Disponible"],
+    ["RENT", "Disponible"],
   ] as const)("keeps active %s as %s", (listingType, expected) => {
     expect(getListingStatusLabel("ACTIVE", listingType)).toBe(expected);
   });
@@ -30,6 +30,6 @@ describe("getListingStatusLabel", () => {
       listings.map((listing) =>
         getListingStatusLabel(listing.status, listing.listingType),
       ),
-    ).toEqual(["Activa", "Alquilada"]);
+    ).toEqual(["Disponible", "Alquilada"]);
   });
 });

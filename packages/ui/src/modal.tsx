@@ -16,6 +16,7 @@ import { useBodyScrollLock } from "./body-scroll-lock";
 import { useModalLayer } from "./hooks/use-modal-layer";
 import { Button } from "./button";
 import { cn } from "./lib/cn";
+import { Tooltip } from "./tooltip";
 
 export type ModalSize = "sm" | "md" | "lg" | "xl" | "full";
 
@@ -158,14 +159,14 @@ export function ModalHeader({
       )}
     >
       <div className="flex-1">{children}</div>
-      <button
+      <Tooltip content="Cerrar ventana"><button
         type="button"
         onClick={onClose}
         aria-label="Cerrar"
         className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-700"
       >
         <XIcon />
-      </button>
+      </button></Tooltip>
     </div>
   );
 }

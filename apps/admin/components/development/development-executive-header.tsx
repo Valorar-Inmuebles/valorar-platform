@@ -5,16 +5,19 @@ import { DevelopmentStatusBadge } from "@/components/development/development-sta
 import { formatPrice } from "@/lib/format/price";
 import type { DevelopmentExecutiveSnapshot } from "@/lib/development/development-executive";
 import { cn } from "@/lib/cn";
+import { DevelopmentPublicationControl } from "@/components/development/development-publication-control";
 
 type DevelopmentExecutiveHeaderProps = {
   development: AdminDevelopment;
   snapshot: DevelopmentExecutiveSnapshot;
+  canEdit?: boolean;
   className?: string;
 };
 
 export function DevelopmentExecutiveHeader({
   development,
   snapshot,
+  canEdit = false,
   className,
 }: DevelopmentExecutiveHeaderProps) {
   const updatedLabel = new Intl.DateTimeFormat("es-AR", {
@@ -75,6 +78,7 @@ export function DevelopmentExecutiveHeader({
           {snapshot.hasFinancing ? (
             <Badge variant="info">Con financiación</Badge>
           ) : null}
+          <DevelopmentPublicationControl key={development.id} development={development} hasCoverImage={snapshot.hasCoverImage} canEdit={canEdit} />
         </div>
         <time
           dateTime={snapshot.updatedAt}

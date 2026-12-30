@@ -29,10 +29,10 @@ function evaluateSingleCheck(
       break;
     case 'listing-active':
       // Visibility is independent of whether the operation is still open.
-      passed =
-        input.listingStatus === 'ACTIVE' ||
-        input.listingStatus === 'RESERVED' ||
-        input.listingStatus === 'CLOSED';
+      passed = input.publicationEnabled !== false &&
+        (input.listingStatus === 'ACTIVE' ||
+         input.listingStatus === 'RESERVED' ||
+         input.listingStatus === 'CLOSED');
       break;
     case 'primary-price':
       // RESERVED/CLOSED may show “Consultar precio”. Activation uses ACTIVE rules.
@@ -103,7 +103,7 @@ export function evaluateActivationChecklist(
   input: PublicationCheckInput,
 ): PublicationChecklistResult {
   return evaluateChecks(
-    { ...input, listingStatus: 'ACTIVE' },
+    { ...input, listingStatus: 'ACTIVE', publicationEnabled: true },
     ACTIVATION_PUBLICATION_CHECK_KEYS,
   );
 }

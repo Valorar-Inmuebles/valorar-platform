@@ -1,14 +1,38 @@
 # Properties Module
 
+> **G2-PROPERTY-CLOSE (2026-12-28):** la UAT humana del flujo de Propiedades fue aprobada por el operador. El contrato comercial y web vigente es [property-commercial-publication.md](property-commercial-publication.md); las descripciones anteriores de pausa/activación acopladas son históricas. Las migraciones aprobadas están aplicadas sólo en Neon Development original (47/47). El alcance técnico y límites de cobertura se registran en [el informe de cierre](../09-roadmap/g2-property-close-report.md).
+
+> G2-COM-01 (migración no aplicada): las reglas nuevas de estados comerciales y publicación web se especifican en [property-commercial-publication.md](property-commercial-publication.md). Las reglas anteriores de activación acoplada y pausa automática describen la versión previa.
+
 Versión: v1 (migrada)
 
 ## Objetivo
 
 Administrar inmuebles comercializables dentro de un tenant.
 
+**Evolución funcional V2 (aprobada, no implementada):** las definiciones DEF-01–DEF-12,
+incluidos tipos, subtipos, edificio, multimedia y alta guiada, están en
+[`real-estate-v2-functional.md`](./real-estate-v2-functional.md); alternativas,
+compatibilidad y gates en
+[`../09-roadmap/real-estate-v2-technical-plan.md`](../09-roadmap/real-estate-v2-technical-plan.md).
+Las reglas y campos descritos a continuación documentan el contrato vigente; la
+aprobación funcional no autoriza modificaciones de esquema o API.
+
 ---
 
 ## Modelo de datos
+
+GEO-08C: el código postal es manual y opcional en Property y Development.
+Seleccionar una localidad, buscar una dirección o confirmar coordenadas no lo
+completa. La API persiste únicamente el código enviado explícitamente; una edición
+de ubicación sin código postal conserva el valor ya guardado. Los códigos del
+catálogo y de los inmuebles existentes se preservan. Ver
+[`geo-08c-postal-code.md`](../08-geo/geo-08c-postal-code.md).
+
+GEO-09 preparado: barrio/zona `Neighborhood` y subbarrio/sector
+`SubNeighborhood` son niveles opcionales V2 bajo una localidad activa;
+las nuevas selecciones requieren ancestros activos y la API valida cada FK.
+Las ubicaciones históricas conservan sus IDs y siguen consultables por ID.
 
 ```txt
 Property
@@ -72,10 +96,12 @@ puede ejecutar varias consultas agrupadas, sin crecimiento por listing.
 
 Admin comparte explícitamente la promesa mediante `React.cache` en el render/request
 servidor, con transporte `no-store`. No existe caché persistente entre usuarios o
-tenants. Datos conserva usuarios/catálogo/asignaciones; Características conserva
-catálogo/asignaciones; Imágenes conserva la galería; Comercialización reutiliza el
-contexto. Los builders de snapshot, publicabilidad, labels y URLs siguen siendo los
-existentes. Cambios posteriores disparan las mismas revalidaciones que antes.
+tenants. Desde G1-SUP-04, Datos generales reúne usuarios, catálogo, asignaciones
+y Comercialización desde el mismo contexto; Imágenes conserva la galería.
+Las rutas índice históricas de Características y Comercialización redirigen a
+sus secciones de Datos generales; las rutas específicas de operaciones/precios
+continúan vigentes. Los builders de snapshot, publicabilidad, labels y URLs siguen
+siendo los existentes. Cambios posteriores disparan las mismas revalidaciones que antes.
 
 Medición reproducible y límites: [Performance P1.1](../09-roadmap/property-detail-performance-p1-1.md).
 
@@ -142,6 +168,7 @@ Reglas implementadas:
 * Un solo listing por `listingType` (SALE, RENT, TEMPORARY_RENT) por Property (`@@unique([propertyId, listingType])`).
 * Listings `CLOSED` no se reemplazan con un registro nuevo: se reactivan (`CLOSED → ACTIVE`).
 * `status` default: `DRAFT`.
+* Alta Admin: estado seleccionable en el sidepanel compartido. `CLOSED` se guarda desde `DRAFT` sin publicación previa; `ACTIVE` requiere primero precios y checklist de activación; `RESERVED` pasa por `ACTIVE` para respetar las transiciones existentes. En un alta de propiedad sin imágenes se ofrecen borrador y cierre, y la activación queda disponible tras completar la ficha.
 * Borrado lógico: `DRAFT` / `ACTIVE` / `PAUSED` / `RESERVED` → `CLOSED` (no borrado físico).
 * Transiciones de estado validadas en Service (`DRAFT → ACTIVE → PAUSED / RESERVED → CLOSED → ACTIVE`).
 * `publishedAt` se asigna en la primera activación; se conserva en reactivaciones.
@@ -167,7 +194,7 @@ Reglas implementadas:
 
 * `tenantId` y `listingId` obligatorios al crear.
 * El `PropertyListing` debe existir y pertenecer al mismo tenant.
-* Múltiples precios por listing (ARS/USD); varios en la misma moneda permitidos con `label` distinto (ej. contado / financiado).
+* Un precio por moneda y listing (ARS/USD), protegido por API y por índice único tras aplicar G1-SUP-02; `label` previo se conserva.
 * Exactamente un `isPrimary = true` por listing cuando existen precios; al marcar uno como principal, los demás pasan a `isPrimary = false` (transacción Prisma).
 * El primer precio del listing queda automáticamente como `isPrimary = true`.
 * Al desmarcar el principal (`isPrimary: false`): promoción automática de otro precio si existen alternativas; rechazado si es el único precio.
@@ -348,7 +375,7 @@ Web. Implementación, pruebas y límite del UAT en
 | Expensas  | expensesAmount, expensesCurrency |
 | Destacado | isFeatured                       |
 
-Múltiples precios por publicación (ARS/USD). Uno marcado como `isPrimary`. Varios precios en la misma moneda son válidos con `label` diferenciador (contado, financiado, etc.).
+Hasta dos precios por publicación (ARS/USD), uno por moneda; uno marcado como `isPrimary`. La etiqueta histórica sigue visible, sin permitir que distinga nuevas monedas repetidas.
 
 ---
 
@@ -373,7 +400,7 @@ Identificación ordena título, slug/tipo, código interno y condición. Autorí
 asignación conservan sus reglas en un card Responsables independiente. Slug y
 código incluyen copiar con feedback accesible.
 
-Cantidades Admin: enteros 0..2147483647; superficies/frente/fondo: 0..99999999,99,
+Cantidades Admin existentes: enteros 0..2147483647; plantas nuevas 1..999; superficies excepto total/frente/fondo: 0..99999999,99; total ampliada en G1-SUP-02 a 0..999999999999,99 m²,
 dos decimales (Decimal(10,2)), coma o punto sin separadores de miles. Año calendario:
 cuatro dígitos, 1800..2100. Vacíos siguen representando ausencia/limpieza explícita.
 Piso, calle/número, departamento y código postal siguen siendo texto. No se cambia

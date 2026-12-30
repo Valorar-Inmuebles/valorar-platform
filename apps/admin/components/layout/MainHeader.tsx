@@ -1,10 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { Button } from "@repo/ui/button";
-import { IconMenu } from "@/components/layout/icons";
+import { IconSidebarToggle } from "@/components/layout/icons";
+import { HeaderBreadcrumbs } from "@/components/layout/header-breadcrumbs";
+import { useContentWidth } from "@/components/layout/content-width-context";
+import { GlobalSearch } from "@/components/layout/global-search";
+import { AdminIconButton } from "@/components/shared/admin-icon-button";
 import { TenantSwitcher } from "@/components/layout/tenant-switcher";
 import { UserAvatar } from "@/components/user/user-avatar";
+import { Tooltip } from "@repo/ui/tooltip";
 import { useSidebar } from "@/components/layout/sidebar-context";
 import type { PlatformTenantOption } from "@/lib/api/types/platform-tenant";
 import type { AuthUser } from "@/lib/auth/types";
@@ -15,19 +19,21 @@ type MainHeaderProps = {
   tenantOptions: PlatformTenantOption[];
 };
 
-export function MainHeader({ user, activeTenantId, tenantOptions }: MainHeaderProps) {
+export function MainHeader({
+  user,
+  activeTenantId,
+  tenantOptions,
+}: MainHeaderProps) {
   const { collapsed, isMobile, toggleSidebar } = useSidebar();
+  const { width, toggle } = useContentWidth();
   const isSuperAdmin = user.role === "SUPER_ADMIN";
-
   return (
-    <header className="flex h-header shrink-0 items-center gap-3 border-b border-border bg-surface/90 px-4 backdrop-blur-xl supports-[backdrop-filter]:bg-surface/80 sm:px-6">
-      <div className="flex min-w-0 flex-1 items-center gap-3">
-        <Button
-          type="button"
+    <header className="admin-v2-header flex h-header shrink-0 items-center gap-2 border-b px-4 sm:px-6">
+      <div className="flex min-w-0 flex-1 items-center gap-2">
+        <AdminIconButton
           variant="ghost"
-          size="sm"
           onClick={toggleSidebar}
-          aria-label={
+          label={
             isMobile
               ? "Abrir menú"
               : collapsed
@@ -35,48 +41,49 @@ export function MainHeader({ user, activeTenantId, tenantOptions }: MainHeaderPr
                 : "Contraer barra lateral"
           }
           aria-pressed={isMobile ? undefined : !collapsed}
-          className="size-8 shrink-0 px-0 text-brand-green hover:bg-surface-alt"
-        >
-          <IconMenu className="size-[1.125rem]" />
-        </Button>
-
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium text-foreground">
-            {user.name}
-          </p>
-          <p className="truncate text-xs text-muted">{user.email}</p>
-        </div>
-
-        <Link href="/configuracion/perfil" className="sm:hidden" title="Mi perfil">
-          <UserAvatar
-            name={user.name}
-            avatarUrl={user.avatarUrl}
-            seed={user.id}
-            size="sm"
-          />
-        </Link>
+          icon={<IconSidebarToggle className="size-4" />}
+        />
+        <HeaderBreadcrumbs />
       </div>
 
       {isSuperAdmin ? (
-        <div className="hidden min-w-0 sm:block sm:w-full sm:max-w-[240px] lg:max-w-[280px]">
+        <div className="hidden min-w-0 md:block md:w-[220px] lg:w-[260px]">
           <TenantSwitcher
             user={user}
             activeTenantId={activeTenantId}
             tenantOptions={tenantOptions}
-            highlighted={!activeTenantId}
             compact
           />
         </div>
       ) : null}
 
-      <Link href="/configuracion/perfil" className="hidden sm:block" title="Mi perfil">
+      <GlobalSearch user={user} activeTenantId={activeTenantId} />
+
+      <AdminIconButton
+        variant="ghost"
+        onClick={toggle}
+        label={width === "boxed" ? "Usar ancho completo" : "Usar ancho centrado"}
+        aria-pressed={width === "boxed"}
+        icon={
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="size-4" aria-hidden="true">
+            <rect x="2" y="4" width="20" height="16" rx="2" />
+            <path d={width === "boxed" ? "M5 7v10m14-10v10" : "M8 7v10m8-10v10"} />
+          </svg>
+        }
+      />
+
+      <Tooltip content={`${user.name} · Mi perfil`}><Link
+        href="/configuracion/perfil"
+        className="shrink-0 rounded-md"
+        aria-label={`${user.name} · Mi perfil`}
+      >
         <UserAvatar
           name={user.name}
           avatarUrl={user.avatarUrl}
           seed={user.id}
           size="sm"
         />
-      </Link>
+      </Link></Tooltip>
     </header>
   );
 }

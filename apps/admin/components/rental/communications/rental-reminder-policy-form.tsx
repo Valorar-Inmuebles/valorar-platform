@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@repo/ui/card";
 import { FormField, HelperText, Label } from "@repo/ui/form-field";
 import { Input } from "@repo/ui/input";
 import { Switch } from "@repo/ui/switch";
+import { AdminQuantityInput } from "@/components/shared/admin-quantity-input";
 import { useToast } from "@repo/ui/toast";
 import { updateRentalReminderPolicyAction } from "@/lib/api/rental-reminder-policy-actions";
 import {
@@ -93,19 +94,7 @@ export function RentalReminderPolicyForm({
             label={preDueEnabled ? "Activado" : "Desactivado"}
             onChange={setPreDueEnabled}
           />
-          <FormField>
-            <Label htmlFor="preDueDays">Días antes</Label>
-            <Input
-              id="preDueDays"
-              type="number"
-              min={1}
-              max={30}
-              step={1}
-              value={preDueDays}
-              disabled={disabled}
-              onChange={(event) => setPreDueDays(event.target.value)}
-            />
-          </FormField>
+          <AdminQuantityInput label="Días antes" id="preDueDays" value={preDueDays} min={1} max={30} disabled={disabled} onChange={setPreDueDays} />
         </CardContent>
       </Card>
 
@@ -136,19 +125,7 @@ export function RentalReminderPolicyForm({
             label={postDueEnabled ? "Activado" : "Desactivado"}
             onChange={setPostDueEnabled}
           />
-          <FormField>
-            <Label htmlFor="postDueDays">Días después</Label>
-            <Input
-              id="postDueDays"
-              type="number"
-              min={1}
-              max={30}
-              step={1}
-              value={postDueDays}
-              disabled={disabled}
-              onChange={(event) => setPostDueDays(event.target.value)}
-            />
-          </FormField>
+          <AdminQuantityInput label="Días después" id="postDueDays" value={postDueDays} min={1} max={30} disabled={disabled} onChange={setPostDueDays} />
         </CardContent>
       </Card>
 

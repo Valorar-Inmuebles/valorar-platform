@@ -1,0 +1,14 @@
+# GEO-07C.1 — importación piloto de barrios (preparada; sin aplicar)
+
+El catálogo `Neighborhood` existente es global y depende por FK de `Locality`. No requiere cambio estructural: `GeoExternalRecord` y `GeoCorrespondence` conservan proveedor, ID externo, versión, licencia, procedencia y vínculo con el barrio. Una urbanización privada o una subdivisión comercial no se importa en este lote; si se decidiera modelarlas con tipo propio, documentar primero la decisión y el ajuste mínimo de schema/migración en un gate posterior. CABA conserva sus barrios oficiales como `Locality` V2; no se duplican como `Neighborhood`.
+
+**Contrato:** entrada JSON curada, con `name`, `province`, `department`, `locality`, `parentUtaCode`, `source`, `objectType`, `externalId`, `datasetVersion`, `sourceReference`, `license` y `evidence`. El builder piloto acredita contención del nodo OSM en el polígono de una localidad, cotejo municipal del nombre y código UTA del padre. El importador consulta exclusivamente las correspondencias UTA de la versión sellada y exige un único padre `V2_SELECTABLE` con los mismos nombres de provincia/departamento/localidad. Coteja por `(source,objectType,externalId,datasetVersion)` y por nombre normalizado/slug dentro del padre; no adopta coincidencias nominales sin la correspondencia del mismo registro. Otras versiones de un ID externo, padres ambiguos, homónimos, conflictos y duplicados del lote quedan en cuarentena. Una identidad ya vinculada con el mismo barrio se salta. No se actualizan filas preexistentes ni se reconcilian localidades V1.
+
+El dry-run usa conexión read-only, transacción repeatable read y el guard de identidad project/branch/endpoint/base/schema. La futura aplicación requiere además `--apply --approved-sha256=<SHA256 del JSON revisado>`, replanifica en una única transacción serializable, aborta si existe cuarentena, crea `Neighborhood`, `GeoExternalRecord` y una correspondencia `PENDING`/`IDENTITY` por alta; no declara acreditación manual `VERIFIED`. Índices únicos existentes protegen también las carreras. **No se ejecutó `--apply` en GEO-07C.1 ni GEO-07C.2; la opción no constituye autorización.** El importador ahora bloquea `--apply` si hay filas OSM: antes de habilitarlo debe resolverse el cumplimiento ODbL, atribución y distribución de la base derivada. Ver `docs/08-geo/geo-07c2-national-neighborhood-report.md`.
+
+```bash
+python apps/api/scripts/build-pilot-neighborhoods.py --osm C:/cursor/valorar-geo-lab/resultados/entidades-osm.jsonl --boundaries C:/cursor/valorar-geo-lab/resultados/pilot-boundaries.json --uta apps/api/resultados/geo-07b3-uta-full.json --output apps/api/resultados/geo-07c1-pilot-neighborhoods.json
+npm run db:dev:geo-neighborhoods-pilot -w api -- --source=resultados/geo-07c1-pilot-neighborhoods.json --report=resultados/geo-07c1-pilot-dryrun.json
+```
+
+El informe y evaluación de fuentes y exclusiones están en `docs/08-geo/geo-07c1-neighborhood-pilot-report.md`.

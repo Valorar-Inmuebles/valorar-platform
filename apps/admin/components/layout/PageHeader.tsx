@@ -1,11 +1,7 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
-import { cn } from "@/lib/cn";
+import { PublishBreadcrumbs, type BreadcrumbItem } from "@/components/layout/header-breadcrumbs";
 
-export type BreadcrumbItem = {
-  label: string;
-  href?: string;
-};
+export type { BreadcrumbItem } from "@/components/layout/header-breadcrumbs";
 
 type PageHeaderProps = {
   title: string;
@@ -21,43 +17,11 @@ export function PageHeader({
   children,
 }: PageHeaderProps) {
   return (
-    <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+    <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
       <div className="min-w-0">
-        {breadcrumbs && breadcrumbs.length > 0 && (
-          <nav aria-label="Breadcrumb" className="mb-2">
-            <ol className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
-              {breadcrumbs.map((item, index) => {
-                const isLast = index === breadcrumbs.length - 1;
-                return (
-                  <li key={`${item.label}-${index}`} className="flex items-center gap-1.5">
-                    {index > 0 && (
-                      <span aria-hidden className="text-border">
-                        ›
-                      </span>
-                    )}
-                    {item.href && !isLast ? (
-                      <Link
-                        href={item.href}
-                        className="transition-colors hover:text-foreground"
-                      >
-                        {item.label}
-                      </Link>
-                    ) : (
-                      <span
-                        className={cn(isLast && "font-medium text-foreground")}
-                        aria-current={isLast ? "page" : undefined}
-                      >
-                        {item.label}
-                      </span>
-                    )}
-                  </li>
-                );
-              })}
-            </ol>
-          </nav>
-        )}
+        {breadcrumbs && breadcrumbs.length > 0 && <PublishBreadcrumbs items={breadcrumbs} />}
 
-        <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground">
           {title}
         </h1>
         {description && (

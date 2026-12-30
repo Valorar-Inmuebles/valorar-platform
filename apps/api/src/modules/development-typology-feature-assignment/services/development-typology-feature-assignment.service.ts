@@ -1,13 +1,9 @@
 import {
-  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { isTypologyFeatureCategory } from '../../development/constants/development-feature-categories';
-import { isAllowedTypologyFeatureSlug } from '../../development/constants/typology-feature-slugs';
 import { DevelopmentTypologyRepository } from '../../development-typology/repositories/development-typology.repository';
-import { PropertyFeatureRepository } from '../../property-feature/repositories/property-feature.repository';
 import { AssignDevelopmentTypologyFeatureDto } from '../dto/assign-development-typology-feature.dto';
 import { DevelopmentTypologyFeatureAssignmentResponseDto } from '../dto/development-typology-feature-assignment-response.dto';
 import { ReplaceDevelopmentTypologyFeatureAssignmentsDto } from '../dto/replace-development-typology-feature-assignments.dto';
@@ -21,7 +17,6 @@ export class DevelopmentTypologyFeatureAssignmentService {
   constructor(
     private readonly assignmentRepository: DevelopmentTypologyFeatureAssignmentRepository,
     private readonly typologyRepository: DevelopmentTypologyRepository,
-    private readonly propertyFeatureRepository: PropertyFeatureRepository,
   ) {}
 
   async findAll(
@@ -44,7 +39,6 @@ export class DevelopmentTypologyFeatureAssignmentService {
     dto: ReplaceDevelopmentTypologyFeatureAssignmentsDto,
   ): Promise<DevelopmentTypologyFeatureAssignmentResponseDto[]> {
     await this.assertTypologyBelongsToTenant(typologyId, tenantId);
-    await this.assertFeaturesAssignable(dto.features);
 
     const assignments = await this.assignmentRepository.replaceAll(
       typologyId,
@@ -64,7 +58,6 @@ export class DevelopmentTypologyFeatureAssignmentService {
     dto: AssignDevelopmentTypologyFeatureDto,
   ): Promise<DevelopmentTypologyFeatureAssignmentResponseDto> {
     await this.assertTypologyBelongsToTenant(typologyId, tenantId);
-    await this.assertFeatureAssignable(dto.featureId);
 
     const existing = await this.assignmentRepository.findByTypologyAndFeature(
       typologyId,
@@ -78,12 +71,15 @@ export class DevelopmentTypologyFeatureAssignmentService {
       );
     }
 
-    const assignment = await this.assignmentRepository.create(
+    const assignments = await this.assignmentRepository.replaceAll(
       typologyId,
       tenantId,
-      dto.featureId,
-      dto.value ?? null,
+      [{ featureId: dto.featureId, value: dto.value ?? null }],
+      true,
     );
+    const assignment = assignments.find(
+      (row) => row.featureId === dto.featureId,
+    )!;
 
     return this.toResponseDto(assignment);
   }
@@ -114,7 +110,10 @@ export class DevelopmentTypologyFeatureAssignmentService {
     typologyId: string,
     tenantId: string,
   ): Promise<void> {
-    const typology = await this.typologyRepository.findById(typologyId, tenantId);
+    const typology = await this.typologyRepository.findById(
+      typologyId,
+      tenantId,
+    );
 
     if (!typology) {
       throw new NotFoundException(
@@ -123,43 +122,8 @@ export class DevelopmentTypologyFeatureAssignmentService {
     }
   }
 
-  private async assertFeatureAssignable(featureId: string): Promise<void> {
-    const feature = await this.propertyFeatureRepository.findById(featureId);
-
-    if (!feature) {
-      throw new BadRequestException(
-        `Property feature with id "${featureId}" not found`,
-      );
-    }
-
-    if (!feature.isActive) {
-      throw new BadRequestException(
-        `Property feature "${feature.slug}" is not active and cannot be assigned`,
-      );
-    }
-
-    if (!isTypologyFeatureCategory(feature.category)) {
-      throw new BadRequestException(
-        `Feature category "${feature.category}" cannot be assigned to a typology`,
-      );
-    }
-
-    if (!isAllowedTypologyFeatureSlug(feature.slug)) {
-      throw new BadRequestException(
-        `Feature "${feature.slug}" cannot be assigned to a typology`,
-      );
-    }
-  }
-
-  private async assertFeaturesAssignable(
-    items: AssignDevelopmentTypologyFeatureDto[],
-  ): Promise<void> {
-    for (const item of items) {
-      await this.assertFeatureAssignable(item.featureId);
-    }
-  }
-
   private toResponseDto(
+    this: void,
     assignment: DevelopmentTypologyFeatureAssignmentWithFeature,
   ): DevelopmentTypologyFeatureAssignmentResponseDto {
     return {

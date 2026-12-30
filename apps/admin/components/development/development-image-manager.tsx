@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   SidePanel,
   SidePanelContent,
@@ -11,14 +11,16 @@ import {
 } from "@repo/ui/side-panel";
 import { DevelopmentEmptyState } from "@/components/development/development-empty-state";
 import { DevelopmentImageForm } from "@/components/development/development-image-form";
-import { DevelopmentImageGrid } from "@/components/development/development-image-grid";
-import { DevelopmentImageUploader } from "@/components/development/development-image-uploader";
+import { PhotoGallery } from "@/components/media/photo-gallery";
+import { PhotoUploadQueue } from "@/components/media/photo-upload-queue";
 import {
   createDevelopmentImageAction,
+  deleteDevelopmentImagesAction,
   getDevelopmentImageUploadUrlAction,
+  reorderDevelopmentImagesAction,
 } from "@/lib/api/development-image-actions";
 import type { AdminDevelopmentImage } from "@/lib/api/types/development-image";
-import { putFileToSignedUrl } from "@/lib/development/image-upload";
+import { sortImagesByOrder } from "@/lib/property/image-upload";
 
 type DevelopmentImageManagerProps = {
   developmentId: string;
@@ -35,62 +37,31 @@ export function DevelopmentImageManager({
   const [editingImage, setEditingImage] = useState<AdminDevelopmentImage | null>(
     null,
   );
-  const [pendingActionId, setPendingActionId] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
-  const [isUploading, setIsUploading] = useState(false);
+  const [galleryImages, setGalleryImages] = useState(images);
+  const [uploading, setUploading] = useState(false);
+  const awaitingImages = useRef(new Set<string>());
+  const awaitingRemoval = useRef(new Set<string>());
+  const awaitingOrder = useRef<string | null>(null);
+  useEffect(() => {
+    const serverIds = new Set(images.map(image => image.id));
+    for (const id of awaitingImages.current) if (serverIds.has(id)) awaitingImages.current.delete(id);
+    for (const id of awaitingRemoval.current) if (!serverIds.has(id)) awaitingRemoval.current.delete(id);
+    setGalleryImages(current => {
+      const merged = [...images.filter(image => !awaitingRemoval.current.has(image.id)),
+        ...current.filter(image => awaitingImages.current.has(image.id) && !serverIds.has(image.id))];
+      const confirmed = sortImagesByOrder(merged);
+      if (awaitingOrder.current) {
+        if (confirmed.map(image => image.id).join(",") === awaitingOrder.current) awaitingOrder.current = null;
+        else return current;
+      }
+      return confirmed;
+    });
+  }, [images]);
 
   const canCreate = developmentIsActive;
 
   const closePanel = () => {
     setEditingImage(null);
-  };
-
-  const handleUploadFiles = async (files: File[]) => {
-    if (!canCreate) {
-      throw new Error(
-        "No podés subir imágenes en un emprendimiento archivado.",
-      );
-    }
-
-    setIsUploading(true);
-
-    try {
-      let nextSortOrder = images.length;
-
-      for (const file of files) {
-        const uploadUrlResult = await getDevelopmentImageUploadUrlAction(
-          developmentId,
-          {
-            mimeType: file.type,
-            filename: file.name,
-          },
-        );
-
-        if (!uploadUrlResult.ok) {
-          throw new Error(uploadUrlResult.error);
-        }
-
-        await putFileToSignedUrl(uploadUrlResult.data.uploadUrl, file);
-
-        const createResult = await createDevelopmentImageAction(developmentId, {
-          storageKey: uploadUrlResult.data.storageKey,
-          url: uploadUrlResult.data.publicUrl,
-          mimeType: file.type,
-          fileSize: file.size,
-          sortOrder: nextSortOrder,
-        });
-
-        if (!createResult.ok) {
-          throw new Error(createResult.error);
-        }
-
-        nextSortOrder += 1;
-      }
-
-      router.refresh();
-    } finally {
-      setIsUploading(false);
-    }
   };
 
   return (
@@ -102,17 +73,43 @@ export function DevelopmentImageManager({
         </p>
       ) : null}
 
+      {developmentIsActive && galleryImages.length === 0 ? (
+        <p className="mb-4 rounded-lg border border-border bg-surface-alt px-4 py-3 text-sm text-muted" role="note">
+          Cargar una portada no publica el emprendimiento. La publicación se decide desde el encabezado.
+        </p>
+      ) : null}
+
       {canCreate ? (
         <div className="mb-6">
-          <DevelopmentImageUploader
+          <PhotoUploadQueue
             disabled={!canCreate}
-            isUploading={isUploading}
-            onUploadFiles={handleUploadFiles}
+             initialCount={galleryImages.length}
+             initialSortOrder={Math.max(-1, ...galleryImages.map((image) => image.sortOrder))}
+             onBusyChange={setUploading}
+            requestUploadUrl={async (file) => {
+              const result = await getDevelopmentImageUploadUrlAction(developmentId, { mimeType: file.type, filename: file.name });
+               if (!result.ok) throw new Error(result.error);
+               return result.data;
+            }}
+            register={async (file, signed, sortOrder) => {
+              const result = await createDevelopmentImageAction(developmentId, {
+                storageKey: signed.storageKey, url: signed.publicUrl, mimeType: file.type, fileSize: file.size, sortOrder,
+              });
+               if (!result.ok) throw new Error(result.error);
+               if (!result.image) throw new Error("La imagen se registró, pero falta confirmar su identificador. Reintentá el registro con la misma carga.");
+               awaitingImages.current.add(result.image.id);
+               setGalleryImages(current => {
+                 const next = sortImagesByOrder([...current.filter(image => image.id !== result.image!.id), result.image!]);
+                 if (awaitingOrder.current) awaitingOrder.current = next.map(image => image.id).join(",");
+                 return next;
+               });
+            }}
+            onRegistered={() => router.refresh()}
           />
         </div>
       ) : null}
 
-      {images.length === 0 ? (
+       {galleryImages.length === 0 ? (
         <DevelopmentEmptyState
           title="Sin imágenes"
           description={
@@ -122,14 +119,28 @@ export function DevelopmentImageManager({
           }
         />
       ) : (
-        <DevelopmentImageGrid
-          developmentId={developmentId}
-          images={images}
-          onEdit={setEditingImage}
-          pendingActionId={pendingActionId}
-          setPendingActionId={setPendingActionId}
-          isPending={isPending}
-          startTransition={startTransition}
+        <PhotoGallery
+           images={galleryImages}
+           onEdit={setEditingImage}
+           managementBlocked={uploading}
+           canManage={developmentIsActive}
+           reorder={async items => {
+             const result = await reorderDevelopmentImagesAction(developmentId, items);
+             if (result.ok) { awaitingOrder.current = sortImagesByOrder(result.images).map(image => image.id).join(","); setGalleryImages(result.images); }
+             return result;
+           }}
+           remove={async ids => {
+             const result = await deleteDevelopmentImagesAction(developmentId, ids);
+             if (result.ok) {
+               ids.forEach(id => awaitingRemoval.current.add(id));
+               setGalleryImages(current => {
+                 const next = current.filter(image => !ids.includes(image.id));
+                 if (awaitingOrder.current) awaitingOrder.current = next.map(image => image.id).join(",");
+                 return next;
+               });
+             }
+             return result;
+           }}
         />
       )}
 

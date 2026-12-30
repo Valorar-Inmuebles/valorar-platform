@@ -9,8 +9,8 @@ import {
 export type DevelopmentWithGeoRelations = Development & {
   geoCountry?: Country | null;
   geoProvince?: Province | null;
-  geoLocality?: Locality | null;
-  geoNeighborhood?: Neighborhood | null;
+  geoLocality?: Pick<Locality, 'id' | 'name'> | null;
+  geoNeighborhood?: Pick<Neighborhood, 'id' | 'name'> | null;
 };
 
 export type ResolvedDevelopmentLocation = {
@@ -56,6 +56,6 @@ export function resolveDevelopmentLocation(
 export const developmentGeoInclude = {
   geoCountry: true,
   geoProvince: true,
-  geoLocality: true,
-  geoNeighborhood: true,
+  geoLocality: { select: { id: true, name: true } },
+  geoNeighborhood: { select: { id: true, name: true } },
 } as const;

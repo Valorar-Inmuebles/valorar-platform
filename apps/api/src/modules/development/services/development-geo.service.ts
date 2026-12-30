@@ -4,8 +4,10 @@ import { GeoRepository } from '../../geo/repositories/geo.repository';
 export type DevelopmentGeoInput = {
   countryId?: string | null;
   provinceId?: string | null;
+  departmentId?: string | null;
   localityId?: string | null;
   neighborhoodId?: string | null;
+  subNeighborhoodId?: string | null;
 };
 
 export type ResolvedDevelopmentGeoWrite = {
@@ -13,6 +15,7 @@ export type ResolvedDevelopmentGeoWrite = {
   provinceId: string | null;
   localityId: string | null;
   neighborhoodId: string | null;
+  subNeighborhoodId: string | null;
   country: string;
   province: string | null;
   city: string;
@@ -34,9 +37,17 @@ export class DevelopmentGeoService {
       postalCode?: string | null;
     },
   ): Promise<ResolvedDevelopmentGeoWrite> {
-    if (!input.provinceId && !input.localityId && !input.neighborhoodId) {
+    if (
+      !input.provinceId &&
+      !input.departmentId &&
+      !input.localityId &&
+      !input.neighborhoodId &&
+      !input.subNeighborhoodId
+    ) {
       if (!legacy.city?.trim()) {
-        throw new BadRequestException('city is required when geo locality is not set');
+        throw new BadRequestException(
+          'city is required when geo locality is not set',
+        );
       }
 
       return {
@@ -44,6 +55,7 @@ export class DevelopmentGeoService {
         provinceId: null,
         localityId: null,
         neighborhoodId: null,
+        subNeighborhoodId: null,
         country: legacy.country ?? 'AR',
         province: legacy.province ?? null,
         city: legacy.city.trim(),
@@ -58,7 +70,9 @@ export class DevelopmentGeoService {
       );
     }
 
-    const province = await this.geoRepository.findProvinceById(input.provinceId);
+    const province = await this.geoRepository.findProvinceById(
+      input.provinceId,
+    );
 
     if (!province) {
       throw new BadRequestException(
@@ -66,11 +80,38 @@ export class DevelopmentGeoService {
       );
     }
 
-    const locality = await this.geoRepository.findLocalityById(input.localityId);
+    const locality = await this.geoRepository.findLocalityById(
+      input.localityId,
+    );
 
-    if (!locality || locality.provinceId !== province.id) {
+    if (
+      !locality ||
+      locality.provinceId !== province.id ||
+      locality.isActive === false
+    ) {
       throw new BadRequestException(
         'localityId must belong to the selected province',
+      );
+    }
+    if (
+      locality.catalogStatus !== 'V2_SELECTABLE' ||
+      !locality.departmentId ||
+      (input.departmentId && input.departmentId !== locality.departmentId)
+    ) {
+      throw new BadRequestException(
+        'localityId must be selectable V2 and belong to the selected department',
+      );
+    }
+    const department = await this.geoRepository.findDepartmentById(
+      locality.departmentId,
+    );
+    if (
+      !department ||
+      department.provinceId !== province.id ||
+      !department.isActive
+    ) {
+      throw new BadRequestException(
+        'Department must be active and belong to the selected province',
       );
     }
 
@@ -82,7 +123,11 @@ export class DevelopmentGeoService {
         input.neighborhoodId,
       );
 
-      if (!neighborhood || neighborhood.localityId !== locality.id) {
+      if (
+        !neighborhood ||
+        neighborhood.localityId !== locality.id ||
+        neighborhood.isActive === false
+      ) {
         throw new BadRequestException(
           'neighborhoodId must belong to the selected locality',
         );
@@ -95,7 +140,28 @@ export class DevelopmentGeoService {
       neighborhoodName = null;
     }
 
-    const country = await this.geoRepository.findCountryById(province.countryId);
+    let subNeighborhoodId: string | null = null;
+    if (input.subNeighborhoodId) {
+      if (!neighborhoodId)
+        throw new BadRequestException('Subbarrio requiere barrio / zona');
+      const sub = await this.geoRepository.findSubNeighborhoodById(
+        input.subNeighborhoodId,
+      );
+      if (!sub || !sub.isActive || sub.neighborhoodId !== neighborhoodId)
+        throw new BadRequestException(
+          'Subbarrio inexistente, inactivo o incompatible',
+        );
+      subNeighborhoodId = sub.id;
+    }
+
+    const country = await this.geoRepository.findCountryById(
+      province.countryId,
+    );
+    if (!country || (input.countryId && input.countryId !== country.id)) {
+      throw new BadRequestException(
+        'countryId must belong to the selected province',
+      );
+    }
     const countryIso = country?.iso2 ?? legacy.country ?? 'AR';
 
     return {
@@ -103,11 +169,12 @@ export class DevelopmentGeoService {
       provinceId: province.id,
       localityId: locality.id,
       neighborhoodId,
+      subNeighborhoodId,
       country: countryIso,
       province: province.name,
       city: locality.name,
       neighborhood: neighborhoodName,
-      postalCode: legacy.postalCode ?? locality.postalCode,
+      postalCode: legacy.postalCode,
     };
   }
 }

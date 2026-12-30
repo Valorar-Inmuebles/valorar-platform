@@ -53,7 +53,7 @@ const KPI_ITEMS: Array<{
 
 export function DashboardKpiGrid({ kpis }: DashboardKpiGridProps) {
   return (
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       {KPI_ITEMS.map((item) => (
         <DashboardMetricCard
           key={item.key}

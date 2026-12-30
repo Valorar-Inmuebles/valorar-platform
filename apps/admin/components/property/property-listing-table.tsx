@@ -78,7 +78,7 @@ export function PropertyListingTable({
       <Card>
         <CardContent className="p-0">
           <div className="overflow-x-auto">
-            <table className="min-w-full text-sm">
+             <table className="admin-ui-table min-w-full text-sm">
               <thead>
                 <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted">
                   <th className="px-4 py-3 font-medium">Operación</th>
@@ -102,6 +102,7 @@ export function PropertyListingTable({
                     <td className="px-4 py-3">
                       <Link
                         href={`/propiedades/${propertyId}/publicaciones/${listing.id}`}
+                        prefetch={false}
                         className="font-medium text-foreground hover:text-primary"
                       >
                         {getListingTypeLabel(listing.listingType)}
@@ -160,6 +161,7 @@ export function PropertyListingTable({
                       <div className="flex justify-end gap-2">
                         <Link
                           href={`/propiedades/${propertyId}/publicaciones/${listing.id}/precios`}
+                          prefetch={false}
                         >
                           <Button variant="secondary" size="sm">
                             Precios
@@ -167,6 +169,7 @@ export function PropertyListingTable({
                         </Link>
                         <Link
                           href={`/propiedades/${propertyId}/publicaciones/${listing.id}`}
+                          prefetch={false}
                         >
                           <Button variant="secondary" size="sm">
                             Editar

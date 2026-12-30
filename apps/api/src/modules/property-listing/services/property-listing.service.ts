@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import {
   evaluateActivationChecklist,
+  evaluateListingPublishability,
   PUBLICATION_CHECKLIST_INCOMPLETE,
 } from '@repo/property-rules';
 import { PropertyListingStatus } from '../../../../generated/prisma/client';
@@ -23,11 +24,12 @@ const ALLOWED_STATUS_TRANSITIONS: Record<
   PropertyListingStatus,
   PropertyListingStatus[]
 > = {
-  DRAFT: ['ACTIVE', 'CLOSED'],
-  ACTIVE: ['PAUSED', 'RESERVED', 'CLOSED'],
-  PAUSED: ['ACTIVE', 'CLOSED'],
-  RESERVED: ['ACTIVE', 'CLOSED'],
-  CLOSED: ['ACTIVE'],
+  DRAFT: ['ACTIVE', 'RESERVED', 'SUSPENDED', 'CLOSED'],
+  ACTIVE: ['SUSPENDED', 'RESERVED', 'CLOSED', 'DRAFT'],
+  PAUSED: ['DRAFT', 'ACTIVE', 'RESERVED', 'SUSPENDED', 'CLOSED'],
+  SUSPENDED: ['DRAFT', 'ACTIVE', 'RESERVED', 'CLOSED'],
+  RESERVED: ['DRAFT', 'ACTIVE', 'SUSPENDED', 'CLOSED'],
+  CLOSED: ['DRAFT', 'ACTIVE', 'RESERVED', 'SUSPENDED'],
 };
 
 @Injectable()
@@ -120,18 +122,39 @@ export class PropertyListingService {
 
     await this.assertCanEditParent(existing.propertyId, tenantId, user);
 
+    const targetStatus = dto.status ?? existing.status;
     if (
-      dto.status === PropertyListingStatus.ACTIVE &&
-      existing.status !== PropertyListingStatus.ACTIVE
+      dto.publicationEnabled === true &&
+      targetStatus !== PropertyListingStatus.ACTIVE &&
+      targetStatus !== PropertyListingStatus.RESERVED &&
+      targetStatus !== PropertyListingStatus.CLOSED
+    ) {
+      throw new BadRequestException(
+        'Only available, reserved or closed operations can be published.',
+      );
+    }
+    if (
+      dto.publicationEnabled === true &&
+      (!existing.publicationEnabled || targetStatus !== existing.status)
     ) {
       await this.assertPublicationChecklistForActivation(
         existing.propertyId,
         id,
         tenantId,
+        targetStatus,
       );
     }
 
     const updateData = this.toUpdateData(existing, dto);
+    if (
+      existing.publicationEnabled &&
+      dto.publicationEnabled !== false &&
+      targetStatus === PropertyListingStatus.ACTIVE &&
+      existing.status !== targetStatus &&
+      !(await this.propertyPriceRepository.hasPrimaryPrice(id, tenantId))
+    ) {
+      updateData.publicationEnabled = false;
+    }
 
     if (Object.keys(updateData).length === 0) {
       return PropertyListingResponseDto.fromEntity(existing);
@@ -250,6 +273,7 @@ export class PropertyListingService {
     propertyId: string,
     listingId: string,
     tenantId: string,
+    status: PropertyListingStatus,
   ): Promise<void> {
     const property = await this.propertyRepository.findById(
       propertyId,
@@ -268,19 +292,25 @@ export class PropertyListingService {
       this.propertyPriceRepository.hasPrimaryPrice(listingId, tenantId),
     ]);
 
-    const result = evaluateActivationChecklist({
+    const facts = {
       propertyIsActive: property.isActive,
       imageCount,
       hasCoverImage,
-      listingStatus: 'DRAFT',
+      listingStatus: status,
       hasPrimaryPrice,
-    });
+      publicationEnabled: true,
+    };
+    const result =
+      status === PropertyListingStatus.ACTIVE
+        ? evaluateActivationChecklist(facts)
+        : evaluateListingPublishability(facts);
+    const missing = result.missing;
 
-    if (!result.isPublishable) {
+    if (missing.length) {
       throw new BadRequestException({
         message: 'Cannot activate listing: publication checklist incomplete.',
         code: PUBLICATION_CHECKLIST_INCOMPLETE,
-        missing: result.missing,
+        missing,
       });
     }
   }
@@ -312,7 +342,11 @@ export class PropertyListingService {
   }
 
   private toUpdateData(
-    existing: { status: PropertyListingStatus; publishedAt: Date | null },
+    existing: {
+      status: PropertyListingStatus;
+      publishedAt: Date | null;
+      publicationEnabled: boolean;
+    },
     dto: UpdatePropertyListingDto,
   ) {
     const data: Record<string, unknown> = {};
@@ -321,19 +355,28 @@ export class PropertyListingService {
       this.assertStatusTransition(existing.status, dto.status);
       data.status = dto.status;
 
-      if (dto.status === PropertyListingStatus.ACTIVE) {
-        if (existing.publishedAt == null) {
-          data.publishedAt = new Date();
-        }
-
-        if (existing.status === PropertyListingStatus.CLOSED) {
-          data.closedAt = null;
-        }
-      }
-
-      if (dto.status === PropertyListingStatus.CLOSED) {
+      if (
+        dto.status === PropertyListingStatus.CLOSED &&
+        existing.status !== PropertyListingStatus.CLOSED
+      ) {
         data.closedAt = new Date();
       }
+      if (
+        !['ACTIVE', 'RESERVED', 'CLOSED'].includes(dto.status) &&
+        existing.publicationEnabled
+      ) {
+        data.publicationEnabled = false;
+      }
+    }
+
+    if (
+      dto.publicationEnabled !== undefined &&
+      dto.publicationEnabled !== existing.publicationEnabled
+    ) {
+      data.publicationEnabled = dto.publicationEnabled;
+      data.publicationDecidedAt = new Date();
+      if (dto.publicationEnabled && existing.publishedAt == null)
+        data.publishedAt = new Date();
     }
 
     if (dto.expensesAmount !== undefined) {

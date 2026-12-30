@@ -295,12 +295,14 @@ describe('PropertyDetailContextService', () => {
       const featureService = new PropertyFeatureAssignmentService(
         new PropertyFeatureAssignmentRepository(prisma as never),
         properties,
-        undefined as never,
+        access,
       );
+      // This benchmark counts repository fan-out, not the authorization read.
+      jest.spyOn(access, 'assertCanViewProperty').mockResolvedValue();
       const propertyRead = () =>
         propertyService.findOne('property-1', 'tenant-1', user);
       const featureRead = () =>
-        featureService.findAll('property-1', 'tenant-1');
+        featureService.findAll('property-1', 'tenant-1', user);
       const imageRead = () => imageService.findAll('tenant-1', 'property-1');
       // Frozen loader orchestration at c0bdbd7; the endpoints/services remain available.
       const commercialRead = async () => {

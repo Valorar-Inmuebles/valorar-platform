@@ -1,4 +1,5 @@
 import type { DevelopmentStatus } from "@repo/shared-types";
+import { internalCodeError } from "@repo/shared-types/internal-code";
 import type {
   AdminDevelopment,
   CreateDevelopmentPayload,
@@ -32,8 +33,11 @@ export function emptyDevelopmentFormValues(): DevelopmentFormValues {
     province: "",
     countryId: "",
     provinceId: "",
+    departmentId: "",
+    departmentName: "",
     localityId: "",
     neighborhoodId: "",
+    subNeighborhoodId: "",
     provinceName: "",
     localityName: "",
     neighborhoodName: "",
@@ -59,12 +63,16 @@ export function developmentToFormValues(
     internalCode: development.internalCode ?? "",
     street: development.street ?? "",
     streetNumber: development.streetNumber ?? "",
-    neighborhood: development.neighborhoodName ?? development.neighborhood ?? "",
+    neighborhood:
+      development.neighborhoodName ?? development.neighborhood ?? "",
     province: development.provinceName ?? development.province ?? "",
     countryId: development.countryId ?? "",
     provinceId: development.provinceId ?? "",
+    departmentId: "",
+    departmentName: "",
     localityId: development.localityId ?? "",
     neighborhoodId: development.neighborhoodId ?? "",
+    subNeighborhoodId: development.subNeighborhoodId ?? "",
     provinceName: development.provinceName ?? development.province ?? "",
     localityName: development.localityName ?? development.city,
     neighborhoodName:
@@ -111,24 +119,36 @@ function trimOrUndefined(value: string): string | undefined {
 
 export function validateDevelopmentFormValues(
   values: DevelopmentFormValues,
+  preserveLegacy = false,
+  originalInternalCode = "",
 ): string | null {
   if (!values.title.trim()) return "El título es obligatorio.";
   if (!values.slug.trim()) return "El slug es obligatorio.";
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(values.slug)) {
     return "El slug solo puede contener minúsculas, números y guiones.";
   }
-  if (values.slug.length < 3) return "El slug debe tener al menos 3 caracteres.";
+  if (values.slug.length < 3)
+    return "El slug debe tener al menos 3 caracteres.";
   if (!values.shortDescription.trim()) {
     return "La descripción corta es obligatoria.";
   }
   if (!values.description.trim()) return "La descripción es obligatoria.";
-  if (!values.provinceId.trim()) return "Seleccioná una provincia.";
-  if (!values.localityId.trim()) return "Seleccioná una localidad.";
+  if (values.internalCode !== originalInternalCode) {
+    const error = internalCodeError(values.internalCode);
+    if (error) return error;
+  }
+  if (!preserveLegacy) {
+    if (!values.countryId.trim()) return "Seleccioná un país.";
+    if (!values.provinceId.trim()) return "Seleccioná una provincia.";
+    if (!values.departmentId.trim())
+      return "Seleccioná un partido, departamento o comuna.";
+    if (!values.localityId.trim()) return "Seleccioná una localidad.";
+  }
 
   const latitudeTrimmed = values.latitude.trim();
   if (latitudeTrimmed) {
     const latitude = Number.parseFloat(latitudeTrimmed);
-    if (Number.isNaN(latitude) || latitude < -90 || latitude > 90) {
+    if (!/^-?(?:\d+(?:\.\d*)?|\.\d+)$/.test(latitudeTrimmed) || !Number.isFinite(latitude) || latitude < -90 || latitude > 90) {
       return "La latitud debe estar entre -90 y 90.";
     }
   }
@@ -136,14 +156,14 @@ export function validateDevelopmentFormValues(
   const longitudeTrimmed = values.longitude.trim();
   if (longitudeTrimmed) {
     const longitude = Number.parseFloat(longitudeTrimmed);
-    if (Number.isNaN(longitude) || longitude < -180 || longitude > 180) {
+    if (!/^-?(?:\d+(?:\.\d*)?|\.\d+)$/.test(longitudeTrimmed) || !Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
       return "La longitud debe estar entre -180 y 180.";
     }
   }
 
   if (values.hasParkingSpaces === "yes" && values.parkingSpacesCount.trim()) {
     const count = Number.parseInt(values.parkingSpacesCount.trim(), 10);
-    if (Number.isNaN(count) || count < 1) {
+    if (!/^\d+$/.test(values.parkingSpacesCount.trim()) || !Number.isSafeInteger(count) || count < 1) {
       return "La cantidad de cocheras debe ser un entero mayor a 0.";
     }
   }
@@ -187,9 +207,16 @@ export function formValuesToCreatePayload(
     description: values.description.trim(),
     status: values.status || undefined,
     city: values.localityName.trim(),
-    provinceId: values.provinceId.trim(),
-    localityId: values.localityId.trim(),
-    neighborhoodId: values.neighborhoodId.trim() || null,
+    ...(values.departmentId
+      ? {
+          countryId: values.countryId.trim(),
+          departmentId: values.departmentId.trim(),
+          provinceId: values.provinceId.trim(),
+          localityId: values.localityId.trim(),
+          neighborhoodId: values.neighborhoodId.trim() || null,
+          subNeighborhoodId: values.subNeighborhoodId.trim() || null,
+        }
+      : {}),
     province: values.provinceName.trim() || undefined,
     internalCode: trimOrUndefined(values.internalCode),
     street: trimOrUndefined(values.street),
@@ -206,11 +233,32 @@ export function formValuesToCreatePayload(
 
 export function formValuesToUpdatePayload(
   values: DevelopmentFormValues,
+  original?: DevelopmentFormValues,
 ): UpdateDevelopmentPayload {
-  return {
+  const payload: UpdateDevelopmentPayload = {
     ...formValuesToCreatePayload(values),
     status: values.status ? (values.status as DevelopmentStatus) : null,
   };
+  if (original && values.internalCode === original.internalCode) delete payload.internalCode;
+  if (
+    original &&
+    values.countryId === original.countryId &&
+    values.localityId === original.localityId &&
+    values.provinceId === original.provinceId &&
+    values.neighborhoodId === original.neighborhoodId &&
+    values.subNeighborhoodId === original.subNeighborhoodId
+  ) {
+    delete payload.countryId;
+    delete payload.departmentId;
+    delete payload.provinceId;
+    delete payload.localityId;
+    delete payload.neighborhoodId;
+    delete payload.subNeighborhoodId;
+    delete payload.city;
+    delete payload.province;
+    delete payload.neighborhood;
+  }
+  return payload;
 }
 
 export function commercializationFormValuesToUpdatePayload(
@@ -224,8 +272,6 @@ export function commercializationFormValuesToUpdatePayload(
     currency: hasPrice && values.currency ? values.currency : null,
     hasFinancing: values.hasFinancing === "yes",
     financingDescription:
-      values.hasFinancing === "yes"
-        ? values.financingDescription.trim()
-        : null,
+      values.hasFinancing === "yes" ? values.financingDescription.trim() : null,
   };
 }

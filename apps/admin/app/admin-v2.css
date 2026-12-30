@@ -1,0 +1,400 @@
+/* Local Neutral / Mira adapters for Valorar Admin. Reference: NEXT BASE UI
+   starter, forms and table. Shared @repo/ui components remain untouched. */
+body[data-app="admin"] {
+  --admin-radius: 0.625rem;
+  --admin-card-ring: oklch(0.145 0 0 / 10%);
+  --admin-focus: oklch(0.708 0 0 / 30%);
+  --admin-control: oklch(0.922 0 0);
+  /* Mira: compact controls and menu items at 12px; inputs use 14px on mobile. */
+  --admin-field-font-size: 0.875rem;
+  --admin-option-font-size: 0.75rem;
+  --admin-control-line-height: 1.25rem;
+  background: var(--background);
+  color: var(--foreground);
+}
+
+/* Common component adapters; cover the shared primitives on all Admin routes. */
+body[data-app="admin"] button.bg-blue-600,
+body[data-app="admin"] .admin-v2-action-primary {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+body[data-app="admin"] button.hover\:bg-blue-700:hover,
+body[data-app="admin"] .admin-v2-action-primary:hover {
+  background: oklch(0.3 0 0);
+}
+body[data-app="admin"] button.active\:bg-blue-800:active {
+  background: oklch(0.36 0 0);
+}
+body[data-app="admin"] button.disabled\:bg-blue-300:disabled {
+  background: oklch(0.556 0 0);
+}
+body[data-app="admin"] button.border-blue-500 {
+  border-color: var(--primary);
+}
+body[data-app="admin"] button.text-blue-600 {
+  color: var(--primary);
+}
+body[data-app="admin"] button.hover\:bg-blue-50:hover {
+  background: var(--surface-alt);
+}
+body[data-app="admin"] button.focus-visible\:ring-blue-500\/30:focus-visible {
+  --tw-ring-color: var(--admin-focus);
+}
+body[data-app="admin"] button.bg-blue-600,
+body[data-app="admin"] button.border-blue-500,
+body[data-app="admin"] button.border-gray-200 {
+  border-radius: 0.375rem;
+  font-size: var(--admin-field-font-size);
+}
+body[data-app="admin"] button.border-gray-200 {
+  border-color: var(--border);
+  color: var(--foreground);
+}
+body[data-app="admin"] :is(input, textarea).border-zinc-200,
+body[data-app="admin"] button.border-zinc-200 {
+  border-color: var(--admin-control);
+  border-radius: 0.375rem;
+  background: color-mix(in oklch, var(--admin-control) 20%, white);
+  color: var(--foreground);
+}
+body[data-app="admin"] input.border-zinc-200 {
+  min-height: 2rem;
+  font-size: var(--admin-field-font-size);
+}
+body[data-app="admin"] button.border-zinc-200 {
+  min-height: 2rem;
+  font-size: var(--admin-field-font-size);
+}
+body[data-app="admin"] :is(input, textarea).border-zinc-200:focus,
+body[data-app="admin"] button.border-zinc-200:focus-visible,
+body[data-app="admin"] button.border-zinc-200[aria-expanded="true"] {
+  border-color: oklch(0.708 0 0);
+  --tw-ring-color: var(--admin-focus);
+}
+body[data-app="admin"] :is(label).text-zinc-600,
+body[data-app="admin"] p.text-zinc-400 {
+  color: var(--muted);
+}
+body[data-app="admin"] .rounded-xl.border.border-gray-200 {
+  border-radius: var(--admin-radius);
+  border-color: var(--admin-card-ring);
+  box-shadow: 0 1px 2px oklch(0.145 0 0 / 4%);
+}
+body[data-app="admin"] .rounded-xl.border.border-gray-200 > .border-b,
+body[data-app="admin"] .rounded-xl.border.border-gray-200 > .border-t {
+  border-color: var(--border);
+}
+body[data-app="admin"] .rounded-xl.border.border-gray-200 h2.text-gray-900 {
+  color: var(--foreground);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+body[data-app="admin"] span.bg-gray-100.text-gray-600 {
+  background: var(--surface-alt);
+  color: var(--foreground);
+}
+body[data-app="admin"] span.bg-green-100.text-green-700,
+body[data-app="admin"] span.bg-yellow-100.text-yellow-700,
+body[data-app="admin"] span.bg-red-100.text-red-700,
+body[data-app="admin"] span.bg-blue-100.text-blue-700,
+body[data-app="admin"] span.bg-gray-100.text-gray-600 {
+  min-height: 1.25rem;
+  border-radius: 999px;
+  padding: 0.125rem 0.5rem;
+  font-size: 0.6875rem;
+}
+body[data-app="admin"] [role="tablist"] {
+  border-color: var(--border);
+}
+body[data-app="admin"] [role="tablist"] [role="tab"] {
+  min-height: 2rem;
+  font-size: 0.75rem;
+}
+body[data-app="admin"] [role="tablist"] [role="tab"]:focus-visible,
+body[data-app="admin"] :is(input, button):focus-visible {
+  --tw-ring-color: var(--admin-focus);
+}
+
+.admin-v2-shell {
+  --background: oklch(1 0 0);
+  --surface: oklch(1 0 0);
+  --surface-base: oklch(1 0 0);
+  --surface-alt: oklch(0.97 0 0);
+  --border: oklch(0.922 0 0);
+  --muted: oklch(0.556 0 0);
+  background: var(--background);
+  color: var(--foreground);
+}
+.admin-v2-sidebar {
+  width: var(--sidebar-width);
+  background: var(--sidebar-background);
+  color: var(--sidebar-foreground);
+}
+.admin-v2-sidebar[data-collapsed="true"] {
+  width: var(--sidebar-width-collapsed);
+}
+.admin-v2-sidebar :is(a, button):focus-visible,
+.admin-v2-header :is(a, button):focus-visible,
+.admin-v2-shell main :is(a, button):focus-visible {
+  outline: 2px solid var(--admin-focus);
+  outline-offset: 2px;
+}
+.admin-v2-nav-item[aria-current="page"] {
+  background: var(--sidebar-accent);
+  color: var(--sidebar-foreground);
+  font-weight: 500;
+}
+.admin-v2-nav-item[aria-current="page"] svg {
+  color: var(--primary);
+}
+.admin-v2-header {
+  min-height: var(--header-height);
+  background: var(--background);
+  border-color: var(--border);
+}
+.admin-v2-content {
+  width: 100%;
+  min-width: 0;
+  max-width: 100rem;
+  margin-inline: auto;
+}
+.admin-v2-content[data-width="full"] {
+  max-width: none;
+}
+.admin-v2-content[data-width="boxed"] {
+  max-width: 72rem;
+}
+
+/* Reusable dashboard surfaces, toolbar and table treatment. */
+.admin-ui-surface,
+.admin-v2-dashboard .admin-v2-panel,
+.admin-v2-metric {
+  border: 1px solid var(--admin-card-ring);
+  border-radius: var(--admin-radius);
+  background: var(--surface);
+  box-shadow: 0 1px 2px oklch(0.145 0 0 / 4%);
+}
+.admin-v2-metric:hover {
+  box-shadow: 0 2px 8px oklch(0.145 0 0 / 8%);
+}
+.admin-v2-dashboard .admin-v2-action {
+  border: 1px solid var(--admin-card-ring);
+  border-radius: 0.375rem;
+}
+.admin-ui-table :is(th, td) {
+  padding: 0.625rem 0.75rem;
+  font-size: 0.8125rem;
+}
+.admin-ui-table thead {
+  background: color-mix(in oklch, var(--surface-alt) 40%, white);
+}
+.admin-ui-table th {
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--muted);
+}
+.admin-ui-table th button {
+  font: inherit;
+  color: inherit;
+}
+.admin-ui-table td[colspan] {
+  padding: 3rem 1.5rem;
+}
+.admin-ui-table tbody tr {
+  border-bottom: 1px solid var(--border);
+}
+.admin-ui-table tbody tr:last-child {
+  border-bottom: 0;
+}
+.admin-ui-table tbody tr:hover {
+  background: color-mix(in oklch, var(--surface-alt) 35%, white);
+}
+/* Shared table geometry, including older detail tables and permission matrices. */
+.admin-v2-shell table thead {
+  background: color-mix(in oklch, var(--surface-alt) 40%, white);
+}
+.admin-v2-shell table thead th {
+  padding: 0.625rem 0.75rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--muted);
+}
+.admin-v2-shell table tbody td,
+.admin-v2-shell table tbody th[scope="row"] {
+  padding: 0.625rem 0.75rem;
+  font-size: 0.8125rem;
+}
+.admin-v2-shell table tbody tr:not(:last-child) {
+  border-bottom: 1px solid var(--border);
+}
+.admin-v2-shell table tbody tr:hover {
+  background: color-mix(in oklch, var(--surface-alt) 35%, white);
+}
+.admin-checkbox {
+  appearance: none;
+  display: inline-grid;
+  flex: none;
+  place-content: center;
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: 0.25rem;
+  background: var(--surface);
+  vertical-align: middle;
+  cursor: pointer;
+}
+.admin-checkbox:checked,
+.admin-checkbox:indeterminate {
+  border-color: var(--primary);
+  background: var(--primary);
+}
+.admin-checkbox:checked::before {
+  content: "";
+  width: 0.625rem;
+  height: 0.625rem;
+  background: var(--primary-foreground);
+  clip-path: polygon(14% 48%, 0 63%, 39% 100%, 100% 18%, 85% 5%, 37% 73%);
+}
+.admin-checkbox:indeterminate::before {
+  content: "";
+  width: 0.625rem;
+  height: 0.125rem;
+  background: var(--primary-foreground);
+}
+.admin-checkbox:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.admin-checkbox:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+/* Sizes for the existing @repo/ui Badge within Admin only. md equals its default. */
+.admin-v2-shell .admin-badge-sm {
+  padding: 0.125rem 0.5rem;
+  font-size: 0.6875rem;
+  line-height: 1rem;
+}
+.admin-v2-shell .admin-badge-md {
+  padding: 0.125rem 0.625rem;
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+.admin-v2-shell .admin-badge-lg {
+  padding: 0.25rem 0.75rem;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+.admin-ui-toolbar,
+.admin-ui-pagination {
+  border-radius: 0.375rem;
+  background: var(--surface);
+}
+.admin-ui-toolbar input,
+.admin-ui-toolbar button[role="combobox"] {
+  min-height: 2rem;
+}
+.admin-v2-rental .admin-v2-metric { min-height: 8.5rem; }
+.admin-v2-rental .admin-ui-table th { text-transform: none; letter-spacing: normal; }
+/* Match text fields, native selects and the triggers/values of custom selects. */
+body[data-app="admin"] .admin-v2-shell :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), textarea, select, button[aria-haspopup="listbox"], button[aria-haspopup="menu"].w-full, button[role="combobox"]) {
+  font-size: var(--admin-field-font-size);
+  line-height: var(--admin-control-line-height);
+  font-weight: 400;
+}
+/* Select-like menus swap border-zinc-200 for border-indigo-300 on open.
+   Keep their geometry independent of that state class. */
+body[data-app="admin"] .admin-v2-shell button[aria-haspopup="menu"].w-full {
+  box-sizing: border-box;
+  min-height: 2rem;
+  transition-property: background-color, border-color, box-shadow, color;
+}
+body[data-app="admin"] .admin-v2-shell :is(input, textarea)::placeholder {
+  font-size: inherit;
+  line-height: inherit;
+}
+body[data-app="admin"] .admin-v2-shell :is(select option, button[aria-haspopup="listbox"] > span) {
+  font-size: var(--admin-field-font-size);
+  font-weight: 400;
+}
+/* Shared select, combobox and contextual menus are portaled directly into body. */
+body[data-app="admin"] [role="listbox"] [role="option"],
+body[data-app="admin"] [role="menu"] [role^="menuitem"],
+body[data-app="admin"] .admin-v2-options button {
+  min-height: 1.75rem;
+  padding: 0.25rem 0.5rem;
+  font-size: var(--admin-option-font-size);
+  line-height: var(--admin-control-line-height);
+  font-weight: 400;
+}
+body[data-app="admin"] [role="listbox"] [role="option"] .text-sm,
+body[data-app="admin"] .admin-v2-options button .text-sm {
+  font-size: var(--admin-option-font-size);
+  line-height: var(--admin-control-line-height);
+}
+body[data-app="admin"] [role="listbox"] [role="option"] svg,
+body[data-app="admin"] [role="menu"] [role^="menuitem"] svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+/* DropdownMenu is portaled to body. A 4px inset frames the focused item
+   evenly, including menus with a single action. Focus remains visible. */
+body[data-app="admin"] [role="menu"] {
+  padding: 0.25rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--surface);
+  box-shadow: 0 8px 20px oklch(0.145 0 0 / 10%);
+}
+body[data-app="admin"] [role="menu"] [role^="menuitem"] {
+  border-radius: 0.375rem;
+}
+body[data-app="admin"] [role="menu"] [role^="menuitem"]:is(:hover, :focus, :focus-visible) {
+  background: var(--surface-alt);
+}
+body[data-app="admin"] .admin-v2-shell :is(label, button) { letter-spacing: normal; }
+@media (min-width: 768px) {
+  body[data-app="admin"] { --admin-field-font-size: 0.75rem; }
+}
+.admin-ui-icon-button {
+  display: inline-flex;
+  width: 1.75rem;
+  height: 1.75rem;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: 0.375rem;
+  background: var(--surface);
+  color: var(--foreground);
+  transition: background-color 150ms;
+}
+.admin-ui-icon-button:hover {
+  background: var(--surface-alt);
+}
+.admin-ui-icon-button--ghost {
+  border-color: transparent;
+  color: var(--muted);
+}
+.admin-ui-icon-button--ghost:hover {
+  color: var(--foreground);
+}
+@media (max-width: 767px) {
+  .admin-v2-sidebar {
+    width: min(18rem, calc(100vw - 2rem));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .admin-v2-shell *,
+  .admin-v2-shell *::before,
+  .admin-v2-shell *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

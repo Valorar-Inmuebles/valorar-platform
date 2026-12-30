@@ -4,6 +4,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import { Button } from "@repo/ui/button";
+import { AdminTable } from "@repo/ui/admin-table";
+import { FilterBar } from "@repo/ui/filter-bar";
+import { Select } from "@repo/ui/select";
 import { Card, CardContent } from "@repo/ui/card";
 import { ConfirmModal } from "@repo/ui/modal";
 import { Input } from "@repo/ui/input";
@@ -105,34 +108,10 @@ export function DevelopmentListView({ developments }: DevelopmentListViewProps) 
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <Input
-          value={searchQuery}
-          onChange={(event) => setSearchQuery(event.target.value)}
-          placeholder="Buscar por título, código o ubicación"
-          className="max-w-sm"
-        />
-
-        <div className="flex flex-wrap gap-2">
-          {(
-            [
-              { id: "all", label: "Todos" },
-              { id: "active", label: "Activos" },
-              { id: "archived", label: "Archivados" },
-            ] as const
-          ).map((filter) => (
-            <Button
-              key={filter.id}
-              type="button"
-              size="sm"
-              variant={lifecycleFilter === filter.id ? "primary" : "secondary"}
-              onClick={() => setLifecycleFilter(filter.id)}
-            >
-              {filter.label}
-            </Button>
-          ))}
-        </div>
-      </div>
+       <FilterBar className="admin-ui-toolbar" search={<Input type="search" aria-label="Buscar emprendimientos" value={searchQuery} onChange={event => setSearchQuery(event.target.value)} placeholder="Buscar por título, código o ubicación…" />}
+         filters={<div className="w-44"><Select value={lifecycleFilter} options={[{ value: "all", label: "Todos los estados" }, { value: "active", label: "Activos" }, { value: "archived", label: "Archivados" }]} onChange={value => setLifecycleFilter(value as LifecycleFilter)} /></div>}
+         activeFilters={[...(searchQuery ? [{ id: "search", label: `Búsqueda: ${searchQuery}`, onRemove: () => setSearchQuery("") }] : []), ...(lifecycleFilter !== "all" ? [{ id: "status", label: lifecycleFilter === "active" ? "Activos" : "Archivados", onRemove: () => setLifecycleFilter("all") }] : [])]}
+         onClearAll={searchQuery || lifecycleFilter !== "all" ? () => { setSearchQuery(""); setLifecycleFilter("all"); } : undefined} />
 
       {filteredDevelopments.length === 0 ? (
         <DevelopmentEmptyState
@@ -147,7 +126,7 @@ export function DevelopmentListView({ developments }: DevelopmentListViewProps) 
         <Card>
           <CardContent className="p-0">
             <div className="overflow-x-auto">
-              <table className="min-w-full text-sm">
+               <AdminTable variant="integrated" className="admin-ui-table min-w-full">
                 <thead>
                   <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted">
                     <th className="px-4 py-3 font-medium">Emprendimiento</th>
@@ -226,7 +205,7 @@ export function DevelopmentListView({ developments }: DevelopmentListViewProps) 
                     </tr>
                   ))}
                 </tbody>
-              </table>
+               </AdminTable>
             </div>
           </CardContent>
         </Card>

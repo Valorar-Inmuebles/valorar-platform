@@ -18,6 +18,8 @@ vi.mock("@/lib/api/property-feature-actions", () => ({
 }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+  usePathname: () => "/propiedades/property-1",
+  useSearchParams: () => new URLSearchParams(),
 }));
 vi.mock("next/link", () => ({
   default: ({ href, children }: { href: string; children: React.ReactNode }) =>
@@ -84,31 +86,66 @@ async function submit() {
 }
 
 describe("Property form refinement", () => {
+  it("uses the same nine ordered sections in create and edit, with no nested forms", async () => {
+    const expected = ["Identificación", "Responsables", "Comercialización", "Ubicación",
+      "Características del inmueble", "Superficies", "Distribución", "Características físicas", "Descripción"];
+    const sections = () => Array.from(document.querySelectorAll("form h2")).map(heading => heading.textContent);
+    expect(sections()).toEqual(expected);
+    await act(async () => root.render(createElement(ToastProvider, null, createElement(PropertyForm, {
+      mode: "edit", property,
+      commercialization: { propertyId: property.id, propertySlug: property.slug, canEdit: true,
+        activationFacts: { propertyIsActive: true, imageCount: 0, hasCoverImage: false },
+        listings: [], pricesByListingId: {}, publishabilityByListingId: {} },
+    }))));
+    expect(sections()).toEqual(expected);
+    expect(document.querySelectorAll("form form")).toHaveLength(0);
+    const editHeader = document.querySelector("#comercializacion h2")?.parentElement;
+    const editAdd = editHeader?.querySelector<HTMLButtonElement>("button");
+    expect(editAdd?.textContent).toBe("Agregar comercialización");
+    expect(editAdd?.className).toContain("border");
+    await act(async () => root.render(createElement(ToastProvider, null, createElement(PropertyForm, { mode: "create" }))));
+    expect(sections()).toEqual(expected);
+    expect(document.querySelectorAll("form form")).toHaveLength(0);
+    const createHeader = document.querySelector("#comercializacion h2")?.parentElement;
+    expect(createHeader?.querySelector<HTMLButtonElement>("button")?.className).toBe(editAdd?.className);
+    expect(createHeader?.querySelector<HTMLButtonElement>("button")?.textContent).toBe(editAdd?.textContent);
+  });
+  it("keeps the street and three address details in equal desktop halves in create and edit", async () => {
+    const checkLayout = () => {
+      const street = input("Calle").parentElement!.parentElement!.parentElement!;
+      const details = input("Número").parentElement!.parentElement!.parentElement!.parentElement!;
+      expect(street.parentElement).toBe(details.parentElement);
+      expect(street.parentElement?.className).toContain("md:grid-cols-2");
+      expect(details.className).toContain("sm:grid-cols-3");
+      expect(input("Número").parentElement!.parentElement!.parentElement!.className).toContain("col-span-2");
+      expect(details.querySelectorAll("input")).toHaveLength(3);
+      expect(input("Piso").value).toBeDefined();
+      expect(input("Depto.").value).toBeDefined();
+    };
+    checkLayout();
+    await act(async () => root.render(createElement(ToastProvider, null, createElement(PropertyForm, { mode: "create" }))));
+    checkLayout();
+  });
+
   it("does not save a coordinate draft; confirmed changes are differential and preserve postal/GEO/slug", async () => {
     const latitude = input("Latitud");
     await act(async () =>
       fireEvent.change(latitude, { target: { value: "-35.1234567" } }),
     );
     await submit();
-    expect(actions.updatePropertyAction).toHaveBeenLastCalledWith(
-      property.id,
-      {},
-    );
+    expect(actions.updatePropertyAction).not.toHaveBeenCalled();
     await act(async () =>
       fireEvent.click(
         screen.getByRole("button", { name: "Confirmar ubicación" }),
       ),
     );
-    expect(actions.updatePropertyAction).toHaveBeenCalledTimes(1);
+    expect(actions.updatePropertyAction).not.toHaveBeenCalled();
     await submit();
     expect(actions.updatePropertyAction).toHaveBeenLastCalledWith(property.id, {
       latitude: -35.1234567,
     });
     await submit();
-    expect(actions.updatePropertyAction).toHaveBeenLastCalledWith(
-      property.id,
-      {},
-    );
+    expect(actions.updatePropertyAction).toHaveBeenCalledTimes(1);
   });
   it("keeps confirmed coordinates available after a failed save", async () => {
     actions.updatePropertyAction.mockResolvedValue({
@@ -218,7 +255,7 @@ describe("Property form refinement", () => {
     await act(async () => user.paste("-1"));
     expect(rooms.value).toBe("");
     await submit();
-    expect(actions.updatePropertyAction).toHaveBeenCalledWith(property.id, {});
+    expect(actions.updatePropertyAction).not.toHaveBeenCalled();
   });
   it("accepts dot/comma decimals and keeps scale and differential persistence", async () => {
     const user = userEvent.setup();
@@ -249,7 +286,7 @@ describe("Property form refinement", () => {
     expect(year.inputMode).toBe("numeric");
     await act(async () => user.type(year, "180"));
     await submit();
-    expect(screen.getByRole("alert").textContent).toContain("1800 y 2100");
+    expect(screen.getByText(/El año de construcción debe estar entre 1800 y 2100/)).toBeTruthy();
     expect(actions.updatePropertyAction).not.toHaveBeenCalled();
     await act(async () => {
       await user.clear(year);
@@ -270,19 +307,21 @@ describe("Property form refinement", () => {
       expect(titles.slice(0, 3).map((node) => node.textContent)).toEqual([
         "Identificación",
         "Responsables",
-        "Ubicación",
+        "Comercialización",
       ]);
       const identification = titles[0]!.parentElement!.parentElement!;
       const labels = [...identification.querySelectorAll("label")].map((node) =>
         node.textContent?.replace("*", ""),
       );
       expect(labels).toEqual([
+        "Tipo",
+        "Subtipo",
         "Título",
         "Slug",
-        "Tipo",
         "Código interno",
-        "Condición",
       ]);
+      expect(screen.getByRole("heading", { name: "Características físicas" })).toBeTruthy();
+      expect(input("Año de construcción")).toBeTruthy();
       const responsible = titles[1]!.parentElement!.parentElement!;
       expect(responsible.textContent).toContain("ana@example.test");
       expect(responsible.querySelector(".md\\:grid-cols-2")).not.toBeNull();

@@ -1,5 +1,6 @@
 jest.mock('../../../../generated/prisma/client', () => ({
   PropertyType: { APARTMENT: 'APARTMENT', HOUSE: 'HOUSE' },
+  PropertyAreaUnit: { M2: 'M2', HA: 'HA' },
   PropertyListingType: {
     SALE: 'SALE',
     RENT: 'RENT',
@@ -32,6 +33,7 @@ function baseProperty(
     title: 'Depto demo',
     description: null,
     propertyType: 'APARTMENT',
+    subtypeId: null,
     condition: null,
     isActive: true,
     street: null,
@@ -46,6 +48,7 @@ function baseProperty(
     provinceId: null,
     localityId: null,
     neighborhoodId: null,
+    subNeighborhoodId: null,
     postalCode: null,
     latitude: null,
     longitude: null,
@@ -54,7 +57,9 @@ function baseProperty(
     geocodeSource: null,
     geocodeAccuracy: null,
     totalArea: null,
+    totalAreaUnit: null,
     coveredArea: null,
+    semiCoveredArea: null,
     uncoveredArea: null,
     lotFront: null,
     lotDepth: null,
@@ -63,6 +68,7 @@ function baseProperty(
     bathrooms: null,
     halfBathrooms: null,
     parkingSpaces: null,
+    propertyPlantCount: null,
     yearBuilt: null,
     orientation: null,
     layout: null,
@@ -175,5 +181,34 @@ describe('PropertyResponseDto.fromEntity listingTypes', () => {
     const dto = PropertyResponseDto.fromEntity(baseProperty({ listings }));
 
     expect(dto.listingTypes).toEqual(expected);
+  });
+});
+
+describe('PropertyResponseDto surface provenance', () => {
+  it('keeps historical area unclassified and exposes captured hectares without changing m²', () => {
+    const Decimal = jest.requireActual<
+      typeof import('@prisma/client/runtime/client')
+    >('@prisma/client/runtime/client').Decimal;
+    const historical = PropertyResponseDto.fromEntity(
+      baseProperty({ totalArea: new Decimal('10000') }),
+    );
+    expect(historical).toMatchObject({
+      totalArea: 10000,
+      totalAreaUnit: null,
+      totalAreaHa: null,
+    });
+    const area = new Decimal('20000.01');
+    const captured = PropertyResponseDto.fromEntity(
+      baseProperty({
+        propertyType: 'HOUSE',
+        totalArea: area,
+        totalAreaUnit: 'HA',
+      }),
+    );
+    expect(captured).toMatchObject({
+      totalArea: 20000.01,
+      totalAreaUnit: 'HA',
+      totalAreaHa: '2.000001',
+    });
   });
 });

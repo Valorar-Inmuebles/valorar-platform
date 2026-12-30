@@ -3,16 +3,17 @@ import { notFound } from "next/navigation";
 import { Button } from "@repo/ui/button";
 import { PropertyForm } from "@/components/property/property-form";
 import { PropertyPageShell } from "@/components/property/property-page-shell";
-import { PropertyPublishabilityPanel } from "@/components/property/property-publishability-panel";
 import { ApiErrorPanel } from "@/components/shared/api-error-panel";
 import { ApiError } from "@/lib/api/client";
 import { listPropertyFeatureAssignments } from "@/lib/api/property-feature-assignment";
 import { listPropertyFeatures } from "@/lib/api/property-feature";
+import { listTenantCatalog } from "@/lib/api/real-estate-catalog";
 import { listUsers } from "@/lib/api/users";
 import type { AssignableUserOption } from "@/lib/api/types/organization";
 import { loadPropertyExecutiveContext } from "@/lib/property/load-property-executive-context";
 import { requireSession } from "@/lib/auth/session";
-import { PropertyDeletionPanel } from "@/components/property/property-deletion-panel";
+import { sessionHasPermission } from "@/lib/auth/types";
+import { loadCommercializationContext } from "@/lib/property/load-commercialization-context";
 
 function toAssignableUsers(
   users: Awaited<ReturnType<typeof listUsers>>,
@@ -34,15 +35,22 @@ export default async function PropiedadDetallePage({
 
   try {
     const [
-      { property, publishability },
+      { property },
+      commercial,
       users,
       featureCatalog,
       featureAssignments,
+      types, subtypes, groups, features, sets,
     ] = await Promise.all([
       loadPropertyExecutiveContext(id),
-      listUsers(),
+      loadCommercializationContext(id),
+      sessionHasPermission(session.user, "user.read")
+        ? listUsers()
+        : Promise.resolve([]),
       listPropertyFeatures({ isActive: true }),
       listPropertyFeatureAssignments(id),
+      listTenantCatalog("types"), listTenantCatalog("subtypes"), listTenantCatalog("groups"),
+      listTenantCatalog("features"), listTenantCatalog("option-sets"),
     ]);
     const assignableUsers = toAssignableUsers(users);
 
@@ -51,7 +59,7 @@ export default async function PropiedadDetallePage({
         <div className="space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="text-base font-semibold text-foreground">Datos</h2>
+              <h2 className="text-base font-semibold text-foreground">Datos generales</h2>
               <p className="text-sm text-muted">
                 Información general del inmueble.
               </p>
@@ -69,12 +77,21 @@ export default async function PropiedadDetallePage({
             assignableUsers={assignableUsers}
             featureCatalog={featureCatalog}
             featureAssignments={featureAssignments}
+            catalogTypes={types.items}
+            catalogSubtypes={subtypes.items}
+            catalogGroups={groups.items}
+            catalogFeatures={features.items}
+            catalogSets={sets.items}
+            commercialization={{
+              propertyId: id,
+              propertySlug: property.slug,
+              canEdit: commercial.canEdit,
+              activationFacts: { propertyIsActive: property.isActive, imageCount: commercial.imageCount, hasCoverImage: commercial.hasCoverImage },
+              listings: commercial.listings,
+              pricesByListingId: commercial.pricesByListingId,
+              publishabilityByListingId: commercial.publishabilityByListingId,
+            }}
           />
-
-          <PropertyPublishabilityPanel summary={publishability} />
-          {session.user.role === "TENANT_ADMIN" && (
-            <PropertyDeletionPanel key={id} property={property} />
-          )}
         </div>
       </PropertyPageShell>
     );

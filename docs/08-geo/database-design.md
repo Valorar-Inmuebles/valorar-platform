@@ -1,4 +1,14 @@
-# Geo Catalog — Database design
+# Geo Catalog — Database design
+
+> GEO-07B.3-UTA-APPLY (aplicada solo en Neon Development): `Locality.catalogStatus` separa la
+> elegibilidad V2, `legacyVisible` preserva las lecturas/importadores V1 y la
+> identidad UTA/coordenadas/gobierno local se conservan en `GeoExternalRecord`
+> + `GeoCorrespondence.evidence`; ver `docs/03-database/geo-v2-uta-import.md`.
+
+> GEO-07A: estructura V2 aplicada solo en Neon Development, sin carga de datos. La extensión de seis niveles,
+> la conservación de las unicidades de Locality y las referencias externas están descritas
+> en `docs/03-database/geo-v2-foundation.md`. Las reglas abajo documentan V1
+> actualmente operativo; no ejecutar el seed V1 tras habilitar V2.
 
 ## Migraciones
 

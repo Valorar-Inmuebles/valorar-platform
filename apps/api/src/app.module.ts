@@ -20,6 +20,7 @@ import { DevelopmentModule } from './modules/development/development.module';
 import { DevelopmentTypologyFeatureAssignmentModule } from './modules/development-typology-feature-assignment/development-typology-feature-assignment.module';
 import { DevelopmentTypologyModule } from './modules/development-typology/development-typology.module';
 import { GeoModule } from './modules/geo/geo.module';
+import { CatalogModule } from './modules/property-catalog/catalog.module';
 import { PlatformTenantModule } from './modules/platform-tenant/platform-tenant.module';
 import { PublicDevelopmentModule } from './modules/public-development/public-development.module';
 import { MigrationHouzezModule } from './modules/migration-houzez/migration-houzez.module';
@@ -54,6 +55,7 @@ import { RentalReminderModule } from './modules/rental-reminder/rental-reminder.
     PublicDevelopmentModule,
     AdminDashboardModule,
     GeoModule,
+    CatalogModule,
     MigrationHouzezModule,
     ContactModule,
     RentalConceptModule,

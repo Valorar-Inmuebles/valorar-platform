@@ -16,14 +16,14 @@ export default async function PropiedadImagenesPage({
   const { id } = await params;
 
   try {
-    const [{ property }, images] = await Promise.all([
+    const [{ property, canEdit }, images] = await Promise.all([
       getPropertyDetailContext(id),
       listPropertyImages(id),
     ]);
 
     return (
       <PropertyPageShell propertyId={id} embedded>
-        <div className="space-y-4">
+        <div role="tabpanel" id="property-detail-tabs-panel-1" aria-labelledby="property-detail-tabs-tab-1" tabIndex={0} className="space-y-4">
           <div>
             <h2 className="text-base font-semibold text-foreground">
               Imágenes
@@ -35,6 +35,7 @@ export default async function PropiedadImagenesPage({
           <PropertyImageManager
             propertyId={id}
             propertyIsActive={property.isActive}
+            canEdit={canEdit}
             images={images}
           />
         </div>

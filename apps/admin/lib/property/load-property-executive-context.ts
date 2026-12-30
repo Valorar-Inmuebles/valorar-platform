@@ -11,6 +11,7 @@ export type PropertyExecutiveContext = {
   property: AdminProperty;
   publishability: PropertyPublishabilitySummary;
   snapshot: PropertyExecutiveSnapshot;
+  canEdit: boolean;
 };
 
 export async function loadPropertyExecutiveContext(
@@ -35,5 +36,6 @@ export async function loadPropertyExecutiveContext(
     property: commercial.property,
     publishability: commercial.summary,
     snapshot,
+    canEdit: commercial.canEdit,
   };
 }

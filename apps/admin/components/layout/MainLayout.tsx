@@ -1,6 +1,9 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { ContentWidthProvider, useContentWidth } from "@/components/layout/content-width-context";
+import { HeaderBreadcrumbProvider } from "@/components/layout/header-breadcrumbs";
+import { AdminFloatingPositioner } from "@/components/layout/admin-floating-positioner";
 import { MainHeader } from "@/components/layout/MainHeader";
 import { MainSidebar } from "@/components/layout/MainSidebar";
 import { SidebarProvider } from "@/components/layout/sidebar-context";
@@ -22,10 +25,22 @@ export function MainLayout({
   tenantOptions,
 }: MainLayoutProps) {
   const navContext = sessionToNavContext(session.user);
-
   return (
     <SidebarProvider>
-      <div className="flex min-h-screen bg-background text-foreground antialiased">
+      <ContentWidthProvider>
+        <HeaderBreadcrumbProvider>
+          <MainLayoutContent session={session} activeTenantId={activeTenantId} tenantOptions={tenantOptions} navContext={navContext}>{children}</MainLayoutContent>
+        </HeaderBreadcrumbProvider>
+      </ContentWidthProvider>
+    </SidebarProvider>
+  );
+}
+
+function MainLayoutContent({ children, session, activeTenantId, tenantOptions, navContext }: MainLayoutProps & { navContext: ReturnType<typeof sessionToNavContext> }) {
+  const { width } = useContentWidth();
+  return (
+      <div className="admin-v2-shell flex min-h-screen bg-background text-foreground antialiased">
+        <AdminFloatingPositioner />
         <MainSidebar
           navContext={navContext}
           user={session.user}
@@ -34,7 +49,7 @@ export function MainLayout({
         />
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <div className="sticky top-0 z-30 bg-surface-base/85 backdrop-blur-xl supports-[backdrop-filter]:bg-surface-base/75">
+          <div className="sticky top-0 z-30 bg-background">
             <MainHeader
               user={session.user}
               activeTenantId={activeTenantId}
@@ -42,11 +57,18 @@ export function MainLayout({
             />
           </div>
 
-          <main className="min-h-[calc(100vh_-_var(--header-height))] flex-1 px-4 py-5 sm:px-6 lg:px-8 lg:py-8">
-            {children}
+          <main
+            id="admin-main-content"
+            className="min-h-[calc(100vh_-_var(--header-height))] min-w-0 flex-1 px-4 py-4 sm:px-6 lg:px-8 lg:py-6"
+          >
+            <div
+              className="admin-v2-content"
+              data-width={width}
+            >
+              {children}
+            </div>
           </main>
         </div>
       </div>
-    </SidebarProvider>
   );
 }

@@ -8,6 +8,7 @@ export type PropertyListingStatus =
   | "DRAFT"
   | "ACTIVE"
   | "PAUSED"
+  | "SUSPENDED"
   | "RESERVED"
   | "CLOSED";
 
@@ -23,6 +24,7 @@ export function getListingStatusLabel(
     DRAFT: "Borrador",
     ACTIVE: "Activa",
     PAUSED: "Pausada",
+    SUSPENDED: "Suspendida",
     RESERVED: "Reservada",
     CLOSED: "Cerrada",
   }[status];

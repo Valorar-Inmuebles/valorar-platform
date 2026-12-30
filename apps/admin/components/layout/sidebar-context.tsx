@@ -21,7 +21,7 @@ type SidebarContextValue = {
 
 const SidebarContext = createContext<SidebarContextValue | null>(null);
 
-const MOBILE_QUERY = "(max-width: 1023px)";
+const MOBILE_QUERY = "(max-width: 767px)";
 
 export function SidebarProvider({ children }: { children: ReactNode }) {
   const [collapsed, setCollapsed] = useState(false);

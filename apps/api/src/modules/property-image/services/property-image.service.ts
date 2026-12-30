@@ -16,6 +16,7 @@ import { S3CompatibleStorageService } from '../../storage/services/s3-compatible
 import { StorageUploadUrlResponseDto } from '../../storage/dto/storage-upload-url-response.dto';
 import { PropertyStorageService } from '../../storage/property-storage.service';
 import { CreatePropertyImageDto } from '../dto/create-property-image.dto';
+import { DeletePropertyImagesDto } from '../dto/delete-property-images.dto';
 import { CreatePropertyImageUploadUrlDto } from '../dto/create-property-image-upload-url.dto';
 import { PropertyImageResponseDto } from '../dto/property-image-response.dto';
 import { ReorderPropertyImagesDto } from '../dto/reorder-property-images.dto';
@@ -72,7 +73,6 @@ export class PropertyImageService {
   ): Promise<PropertyImageResponseDto> {
     await this.assertTenantExists(tenantId);
     await this.assertPropertyIsActiveForImage(dto.propertyId, tenantId);
-    await this.assertImageLimitNotReached(dto.propertyId, tenantId);
     this.assertValidImageMetadata(dto.mimeType, dto.fileSize);
 
     const existingCount = await this.propertyImageRepository.countByProperty(
@@ -80,7 +80,7 @@ export class PropertyImageService {
       tenantId,
     );
 
-    const isCover = existingCount === 0 ? true : (dto.isCover ?? false);
+    const isCover = dto.isCover === true;
     const url =
       dto.url ??
       (isStorageConfigured()
@@ -195,6 +195,14 @@ export class PropertyImageService {
       throw new NotFoundException(`Property image with id "${id}" not found`);
     }
 
+    if (dto.sortOrder !== undefined)
+      throw new BadRequestException(
+        'Usá reorder para actualizar el orden y la portada juntos.',
+      );
+    if (dto.isCover === false)
+      throw new BadRequestException(
+        'No se puede quitar una portada sin elegir otra imagen.',
+      );
     const updateData = this.toUpdateData(dto);
 
     if (Object.keys(updateData).length === 0) {
@@ -253,6 +261,23 @@ export class PropertyImageService {
     );
 
     return PropertyImageResponseDto.fromEntity(existing);
+  }
+
+  async removeBatch(
+    dto: DeletePropertyImagesDto,
+    tenantId: string,
+  ): Promise<PropertyImageResponseDto[]> {
+    await this.assertPropertyBelongsToTenant(dto.propertyId, tenantId);
+    const removed = await this.propertyImageRepository.deleteManyWithPromotion(
+      dto.ids,
+      tenantId,
+      dto.propertyId,
+    );
+    await this.listingOperationalTrustService.syncActiveListingsAfterDegradation(
+      dto.propertyId,
+      tenantId,
+    );
+    return removed.map((image) => PropertyImageResponseDto.fromEntity(image));
   }
 
   private async assertTenantExists(tenantId: string): Promise<void> {
