@@ -25,6 +25,9 @@ import { Textarea } from "@repo/ui/textarea";
 import { AdminQuantityInput } from "@/components/shared/admin-quantity-input";
 import { AdminInternalCodeField } from "@/components/shared/admin-internal-code-field";
 import { AdminLocationEditor } from "@/components/shared/admin-location-editor";
+import { AdminValidatedField } from "@/components/shared/admin-validated-field";
+import { focusInvalidField, useFieldValidation } from "@/lib/ui/field-validation";
+import type { LocationSearchField } from "@/lib/property/location-search-validation";
 import { DevelopmentCommercialFields } from "@/components/development/development-commercial-fields";
 import { PropertyCatalogPicker } from "@/components/property/property-catalog-picker";
 import { PropertyInfoState } from "@/components/property/property-info-state";
@@ -54,6 +57,7 @@ import {
   formValuesToUpdatePayload,
   slugifyTitle,
   validateDevelopmentFormValues,
+  validateDevelopmentGeoFields,
   commercializationFormValuesToUpdatePayload,
   developmentToCommercializationFormValues,
   validateDevelopmentCommercializationFormValues,
@@ -79,6 +83,8 @@ export function DevelopmentForm({ mode, development, catalog, assignments = [], 
   );
   const [error, setError] = useState<string | null>(null);
   const [invalidField, setInvalidField] = useState<keyof DevelopmentFormValues | null>(null);
+  const [geoApiError, setGeoApiError] = useState<{ field: "countryId" | "provinceId" | "departmentId" | "localityId" | "neighborhoodId" | "subNeighborhoodId"; message: string } | null>(null);
+  const [searchFieldErrors, setSearchFieldErrors] = useState<Partial<Record<LocationSearchField, string>>>({});
   const [commercial, setCommercial] = useState<DevelopmentCommercializationFormValues>(() => development
     ? developmentToCommercializationFormValues(development)
     : { priceFrom: "", currency: "", hasFinancing: "no", financingDescription: "" });
@@ -94,6 +100,20 @@ export function DevelopmentForm({ mode, development, catalog, assignments = [], 
   const [slugTouched, setSlugTouched] = useState(mode === "edit");
   const [isPending, startTransition] = useTransition();
   const locked = isPending || savePhase !== "idle";
+  const preserveLegacy = mode === "edit" && !values.departmentId &&
+    values.localityId === savedValues.localityId && values.provinceId === savedValues.provinceId;
+  const geoValidation = useFieldValidation(() => validateDevelopmentGeoFields(values, preserveLegacy));
+  const geoErrors = { ...geoValidation.errors, ...searchFieldErrors, ...(geoApiError ? { [geoApiError.field]: geoApiError.message } : {}) };
+
+  const reportSaveError = (result: { error: string; field?: "countryId" | "provinceId" | "departmentId" | "localityId" | "neighborhoodId" | "subNeighborhoodId" }) => {
+    if (result.field) {
+      setGeoApiError({ field: result.field, message: result.error });
+      requestAnimationFrame(() => {
+        const control = formRef.current?.querySelector<HTMLElement>(`#field-${result.field} [aria-invalid='true']`);
+        if (control) focusInvalidField(control);
+      });
+    } else { setError(result.error); toast.error(result.error); }
+  };
 
   const updateField = <K extends keyof DevelopmentFormValues>(
     key: K,
@@ -101,6 +121,8 @@ export function DevelopmentForm({ mode, development, catalog, assignments = [], 
   ) => {
     setValues((current) => ({ ...current, [key]: value }));
     if (invalidField === key) setInvalidField(null);
+    if (key === "street" || key === "streetNumber" || key === "postalCode")
+      setSearchFieldErrors(current => ({ ...current, [key]: undefined }));
   };
 
   const handleTitleChange = (title: string) => {
@@ -112,6 +134,8 @@ export function DevelopmentForm({ mode, development, catalog, assignments = [], 
   };
 
   const updateLocation = (location: PropertyLocationValue) => {
+    setGeoApiError(null);
+    setSearchFieldErrors({});
     setValues((current) => ({
       ...current,
       provinceId: location.provinceId,
@@ -133,16 +157,16 @@ export function DevelopmentForm({ mode, development, catalog, assignments = [], 
   const save = (nextStep: "stay" | "tipologias" | "imagenes" | "publish"): Promise<string | null> => {
     if (saving.current || uncertainCreate) return Promise.resolve(null);
     setError(null);
+    setGeoApiError(null);
 
     const validationError = validateDevelopmentFormValues(
       values,
-      mode === "edit" &&
-        !values.departmentId &&
-        values.localityId === (development?.localityId ?? "") &&
-        values.provinceId === (development?.provinceId ?? ""),
+      preserveLegacy,
       mode === "edit" ? savedValues.internalCode : "",
     );
-    const errorMessage = validationError ?? validateDevelopmentCommercializationFormValues(commercial);
+    const geoValid = geoValidation.check(formRef.current);
+    const errorMessage = validationError && !geoValid && ["Seleccioná un país.", "Seleccioná una provincia.", "Seleccioná un partido, departamento o comuna.", "Seleccioná una localidad."].includes(validationError)
+      ? null : validationError ?? validateDevelopmentCommercializationFormValues(commercial);
     if (errorMessage) {
       setError(errorMessage);
       const field = errorMessage.includes("título") ? "title" : errorMessage.includes("slug") ? "slug"
@@ -161,6 +185,7 @@ export function DevelopmentForm({ mode, development, catalog, assignments = [], 
       });
       return Promise.resolve(null);
     }
+    if (!geoValid) return Promise.resolve(null);
 
     saving.current = true;
     setSavePhase("saving");
@@ -184,13 +209,12 @@ export function DevelopmentForm({ mode, development, catalog, assignments = [], 
           toast.success("Borrador del emprendimiento creado. No está publicado.");
         }
         // The newly created record already contains its general fields.
-        const updates = wasNew ? {} : Object.fromEntries(Object.entries(formValuesToUpdatePayload(values, savedValues))
-          .filter(([key]) => values[key as keyof DevelopmentFormValues] !== savedValues[key as keyof DevelopmentFormValues] || key === "status" && values.status !== savedValues.status));
+        const updates = wasNew ? {} : formValuesToUpdatePayload(values, savedValues);
         const commercialPatch = JSON.stringify(commercial) !== JSON.stringify(savedCommercial)
           ? commercializationFormValuesToUpdatePayload(commercial) : {};
         if (Object.keys(updates).length || Object.keys(commercialPatch).length) {
           const result = await updateDevelopmentAction(id, { ...updates, ...commercialPatch });
-          if (!result.ok) { setError(result.error); toast.error(result.error); return; }
+          if (!result.ok) { reportSaveError(result); return; }
           setSavedValues(values);
           setSavedCommercial(commercial);
         }
@@ -383,16 +407,16 @@ export function DevelopmentForm({ mode, development, catalog, assignments = [], 
           <CardTitle>Ubicación</CardTitle>
         </CardHeader>
         <CardContent className="grid gap-4 md:grid-cols-2">
-          <FormField>
+          <AdminValidatedField name="street" error={searchFieldErrors.street}>
             <Label>Calle</Label>
             <Input
               value={values.street}
               onChange={(event) => updateField("street", event.target.value)}
               disabled={isPending}
             />
-          </FormField>
+          </AdminValidatedField>
 
-          <FormField>
+          <AdminValidatedField name="streetNumber" error={searchFieldErrors.streetNumber}>
             <Label>Número</Label>
             <Input
               value={values.streetNumber}
@@ -401,9 +425,10 @@ export function DevelopmentForm({ mode, development, catalog, assignments = [], 
               }
               disabled={isPending}
             />
-          </FormField>
+          </AdminValidatedField>
 
           <PropertyLocationFields
+            errors={geoErrors}
             value={{
               countryId: values.countryId,
               provinceId: values.provinceId,
@@ -421,7 +446,7 @@ export function DevelopmentForm({ mode, development, catalog, assignments = [], 
             onChange={updateLocation}
           />
 
-          <FormField>
+          <AdminValidatedField name="postalCode" error={searchFieldErrors.postalCode}>
             <Label>Código postal</Label>
             <Input
               value={values.postalCode}
@@ -430,9 +455,17 @@ export function DevelopmentForm({ mode, development, catalog, assignments = [], 
               }
               disabled={isPending}
             />
-          </FormField>
+          </AdminValidatedField>
 
           <AdminLocationEditor subject="emprendimiento"
+            onSearchFieldError={(field, message) => {
+              setSearchFieldErrors(current => ({ ...current, [field]: message ?? undefined }));
+              if (message) requestAnimationFrame(() => {
+                const control = formRef.current?.querySelector<HTMLElement>(`#field-${field} [aria-invalid='true']`);
+                if (control) focusInvalidField(control);
+              });
+            }}
+            coordinateErrors={{ latitude: invalidField === "latitude" ? error ?? undefined : undefined, longitude: invalidField === "longitude" ? error ?? undefined : undefined }}
             address={{ street: values.street, streetNumber: values.streetNumber, provinceId: values.provinceId,
               localityId: values.localityId, neighborhoodId: values.neighborhoodId, province: values.provinceName || values.province,
               city: values.localityName || values.city, neighborhood: values.neighborhoodName || values.neighborhood,

@@ -1,5 +1,13 @@
 # Developments Module (Emprendimientos)
 
+## VAL-REF-01 — guardado geográfico de Emprendimientos
+
+Al editar, Admin inicializa país, provincia, localidad y niveles opcionales desde el detalle. El `departmentId` de una localidad V2 existente se resuelve por el catálogo compartido; esa carga no es una selección nueva. La ubicación legacy se conserva al modificar datos no territoriales o confirmar coordenadas en el mapa. La transición a V2 requiere selección explícita.
+
+Alta y edición usan el mismo selector de Propiedades: CABA presenta barrio como `Locality` y resuelve su comuna real; fuera de CABA se seleccionan departamento/partido y localidad. En un cambio territorial, el PATCH diferencial incluye **juntos** `countryId`, `provinceId`, `departmentId`, `localityId` y los niveles opcionales (vacíos explícitos si corresponde). No se filtran otra vez los padres sin cambios. Confirmar el mapa sólo aplica latitud y longitud al borrador; no borra ni reenvía identificadores GEO. Los rechazos de integridad se mantienen en API y se traducen en Admin al español junto al campo correspondiente.
+
+Cobertura técnica: alta V2, edición CABA, modificación de barrio con padres constantes, conservación V1/legacy, confirmación del mapa, rechazo de API con error local, 27 pruebas de Development y cuatro de traducción de errores; typecheck, lint focalizado y build Admin aprobados. No requiere cambio de esquema, catálogo ni migración. La prueba funcional humana del registro productivo corresponde al operador después de publicar, sin escrituras automáticas de prueba.
+
 > **G2-DEV-03A (corrección de integración):** alta y edición comparten el mismo formulario Datos generales: Comercialización → Ubicación → Características, seguido por Estado (sólo edición) y botones generales. El selector G2 admite selección local antes de obtener ID; guardar, navegar o revisar publicación persisten las características pendientes mediante la solicitud de asignaciones después del alta/PATCH general. Fallos parciales conservan ID y datos para reintento sin duplicar; no hay botón de guardado independiente. No se afirma atomicidad entre solicitudes. UAT autenticada pendiente. [Informe de corrección](../09-roadmap/g2-dev-03a-report.md).
 
 > **Actualización RELEASE-PRE:** el operador aprobó funcionalmente los flujos corregidos G2-DEV-03A; la UAT visual completa por rol y viewport no está acreditada en el expediente. Ver [dictamen](../09-roadmap/release-pre-production-readiness.md).

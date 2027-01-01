@@ -5,6 +5,13 @@ import {
 } from "@/lib/property/publication-checklist-error";
 
 const MESSAGE_RULES: Array<{ match: string | RegExp; message: string }> = [
+  { match: "provinceId and localityId are required when using geo catalog", message: "Seleccioná una provincia y una localidad o barrio del catálogo." },
+  { match: "localityId must belong to the selected province", message: "La localidad o barrio no corresponde a la provincia seleccionada. Volvé a seleccionarlo." },
+  { match: "localityId must be selectable V2 and belong to the selected department", message: "Seleccioná una localidad o barrio vigente del catálogo V2 para este departamento o comuna." },
+  { match: "Department must be active and belong to the selected province", message: "Seleccioná un partido, departamento o comuna vigente de la provincia." },
+  { match: "neighborhoodId must belong to the selected locality", message: "El barrio o zona no corresponde a la localidad seleccionada." },
+  { match: "countryId must belong to the selected province", message: "El país no corresponde a la provincia seleccionada." },
+  { match: /Province with id .* not found/, message: "La provincia seleccionada ya no está disponible. Volvé a seleccionarla." },
   {
     match: "No podés desactivar tu propia cuenta",
     message: "No podés desactivar tu propia cuenta.",

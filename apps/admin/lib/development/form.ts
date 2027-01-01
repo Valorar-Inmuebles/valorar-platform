@@ -1,5 +1,6 @@
 import type { DevelopmentStatus } from "@repo/shared-types";
 import { internalCodeError } from "@repo/shared-types/internal-code";
+import type { FieldErrors } from "@/lib/ui/field-validation";
 import type {
   AdminDevelopment,
   CreateDevelopmentPayload,
@@ -171,6 +172,19 @@ export function validateDevelopmentFormValues(
   return null;
 }
 
+export function validateDevelopmentGeoFields(
+  values: DevelopmentFormValues,
+  preserveLegacy = false,
+): FieldErrors<keyof DevelopmentFormValues> {
+  if (preserveLegacy) return {};
+  return {
+    ...(!values.countryId.trim() ? { countryId: "Seleccioná un país." } : {}),
+    ...(!values.provinceId.trim() ? { provinceId: "Seleccioná una provincia." } : {}),
+    ...(!values.departmentId.trim() ? { departmentId: "Seleccioná un partido, departamento o comuna." } : {}),
+    ...(!values.localityId.trim() ? { localityId: "Seleccioná una localidad o barrio." } : {}),
+  };
+}
+
 export function validateDevelopmentCommercializationFormValues(
   values: DevelopmentCommercializationFormValues,
 ): string | null {
@@ -235,30 +249,40 @@ export function formValuesToUpdatePayload(
   values: DevelopmentFormValues,
   original?: DevelopmentFormValues,
 ): UpdateDevelopmentPayload {
-  const payload: UpdateDevelopmentPayload = {
+  const current: UpdateDevelopmentPayload = {
     ...formValuesToCreatePayload(values),
     status: values.status ? (values.status as DevelopmentStatus) : null,
   };
-  if (original && values.internalCode === original.internalCode) delete payload.internalCode;
-  if (
-    original &&
-    values.countryId === original.countryId &&
-    values.localityId === original.localityId &&
-    values.provinceId === original.provinceId &&
-    values.neighborhoodId === original.neighborhoodId &&
-    values.subNeighborhoodId === original.subNeighborhoodId
-  ) {
-    delete payload.countryId;
-    delete payload.departmentId;
-    delete payload.provinceId;
-    delete payload.localityId;
-    delete payload.neighborhoodId;
-    delete payload.subNeighborhoodId;
-    delete payload.city;
-    delete payload.province;
-    delete payload.neighborhood;
+  if (!original) return current;
+  const initial: UpdateDevelopmentPayload = {
+    ...formValuesToCreatePayload(original),
+    status: original.status ? (original.status as DevelopmentStatus) : null,
+  };
+  const patch = Object.fromEntries(Object.entries(current)
+    .filter(([key, value]) => value !== initial[key as keyof UpdateDevelopmentPayload])
+    .map(([key, value]) => [key, value === undefined ? null : value])) as UpdateDevelopmentPayload;
+
+  // The resolver requires the whole hierarchy whenever one catalog ID changes.
+  // Resolving the department of an unchanged historical locality is only hydration,
+  // not a voluntary migration or a reason to revalidate inactive references.
+  const geoChanged = (["countryId", "provinceId", "localityId", "neighborhoodId", "subNeighborhoodId"] as const)
+    .some(key => values[key] !== original[key]);
+  for (const key of ["countryId", "provinceId", "departmentId", "localityId", "neighborhoodId", "subNeighborhoodId", "city", "province", "neighborhood"] as const)
+    delete patch[key];
+  if (geoChanged) {
+    Object.assign(patch, {
+      countryId: values.countryId,
+      provinceId: values.provinceId,
+      departmentId: values.departmentId,
+      localityId: values.localityId,
+      neighborhoodId: values.neighborhoodId || null,
+      subNeighborhoodId: values.subNeighborhoodId || null,
+      city: values.localityName,
+      province: values.provinceName,
+      neighborhood: values.neighborhoodName || null,
+    });
   }
-  return payload;
+  return patch;
 }
 
 export function commercializationFormValuesToUpdatePayload(

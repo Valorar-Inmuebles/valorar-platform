@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { mapUnknownError } from "@/lib/api/error-map";
+import { ApiError } from "@/lib/api/client";
 import {
   archiveDevelopment,
   createDevelopment,
@@ -15,9 +16,21 @@ import type { CreateDevelopmentPayload } from "@/lib/api/types/development";
 
 export type DevelopmentActionResult =
   | { ok: true; id?: string }
-  | { ok: false; error: string };
+  | { ok: false; error: string; field?: "countryId" | "provinceId" | "departmentId" | "localityId" | "neighborhoodId" | "subNeighborhoodId" };
 
 function toActionError(error: unknown): DevelopmentActionResult {
+  if (error instanceof ApiError) {
+    const raw = typeof error.body === "object" && error.body && "message" in error.body
+      ? String(error.body.message) : error.message;
+    const field = raw.includes("provinceId and localityId are required") ? "localityId"
+      : raw.includes("countryId must") ? "countryId"
+      : raw.includes("neighborhoodId must") ? "neighborhoodId"
+      : raw.includes("Subbarrio") ? "subNeighborhoodId"
+      : raw.includes("Department must") || raw.includes("selected department") ? "departmentId"
+      : raw.includes("localityId must") ? "localityId"
+      : raw.includes("Province with id") ? "provinceId" : undefined;
+    if (field) return { ok: false, error: mapUnknownError(error), field };
+  }
   return { ok: false, error: mapUnknownError(error) };
 }
 

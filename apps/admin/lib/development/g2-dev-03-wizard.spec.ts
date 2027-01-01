@@ -12,8 +12,12 @@ vi.mock("@/lib/api/development-actions", () => ({ createDevelopmentAction: state
   readDevelopmentPublicationAction: state.read, decideDevelopmentPublicationAction: state.decide }));
 vi.mock("@/lib/api/development-feature-actions", () => ({ replaceDevelopmentFeatureAssignmentsAction: state.features }));
 vi.mock("@/lib/development/form", async importOriginal => ({ ...(await importOriginal<typeof import("./form")>()), validateDevelopmentFormValues: () => null, validateDevelopmentCommercializationFormValues: () => null }));
-vi.mock("@/components/property/property-location-fields", () => ({ PropertyLocationFields: () => null }));
-vi.mock("@/components/shared/admin-location-editor", () => ({ AdminLocationEditor: () => null }));
+vi.mock("@/components/property/property-location-fields", () => ({ PropertyLocationFields: ({ onChange, errors }: { onChange: (value: object) => void; errors: Record<string, string> }) =>
+  createElement("div", null,
+    createElement("button", { type: "button", onClick: () => onChange({ countryId: "ar", provinceId: "caba", provinceName: "Capital Federal", departmentId: "comuna-7", departmentName: "Comuna 7", localityId: "flores", localityName: "Flores", neighborhoodId: "", neighborhoodName: "" }) }, "Elegir Flores"),
+    ...Object.entries(errors).map(([field, message]) => createElement("p", { key: field, "data-error-field": field }, message))) }));
+vi.mock("@/components/shared/admin-location-editor", () => ({ AdminLocationEditor: ({ onConfirm }: { onConfirm: (coordinates: object) => void }) =>
+  createElement("button", { type: "button", onClick: () => onConfirm({ latitude: "-34.6300000", longitude: "-58.4600000" }) }, "Confirmar punto") }));
 vi.mock("@repo/ui/toast", () => ({ useToast: () => ({ toast: { success: vi.fn(), error: vi.fn() } }) }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: state.push, refresh: state.refresh }) }));
 vi.mock("next/link", () => ({ default: ({ children, href }: { children: React.ReactNode; href: string }) => createElement("a", { href }, children) }));
@@ -27,6 +31,7 @@ const catalogProps = {
 const editDevelopment = {
   id: "dev-1", title: "Torre", slug: "torre", shortDescription: "Resumen", description: "Descripción",
   city: "Ciudad", isActive: true, hasParkingSpaces: false,
+  countryId: "ar", provinceId: "caba", localityId: "palermo", localityName: "Palermo",
 } as AdminDevelopment;
 
 async function render(mode: "create" | "edit" = "create") {
@@ -84,6 +89,7 @@ describe("G2-DEV-03 development wizard", () => {
   });
 
   it("persists a choice made without an ID before saving, advancing or reviewing publication", async () => {
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Elegir Flores" })));
     await act(async () => selectPool());
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Guardar borrador" })));
     expect(state.create).toHaveBeenCalledTimes(1);
@@ -97,6 +103,7 @@ describe("G2-DEV-03 development wizard", () => {
   });
 
   it("blocks navigation and publication after a partial feature failure; retries with the same ID and draft", async () => {
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Elegir Flores" })));
     await act(async () => selectPool());
     state.features.mockResolvedValueOnce({ ok: false, error: "Error temporal" });
     await act(async () => fireEvent.click(screen.getByRole("tab", { name: "Unidades" })));
@@ -139,6 +146,27 @@ describe("G2-DEV-03 development wizard", () => {
     expect(state.update).toHaveBeenCalledTimes(1);
     expect(state.features).toHaveBeenCalledTimes(2);
   });
+  it("confirms a map point without sending partial GEO IDs, and sends complete IDs when changing barrio", async () => {
+    await render("edit");
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Confirmar punto" })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Guardar cambios" })));
+    expect(state.update).toHaveBeenLastCalledWith("dev-1", { latitude: -34.63, longitude: -58.46 });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Elegir Flores" })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Guardar cambios" })));
+    expect(state.update).toHaveBeenLastCalledWith("dev-1", expect.objectContaining({
+      countryId: "ar", provinceId: "caba", departmentId: "comuna-7", localityId: "flores",
+    }));
+  });
+  it("shows catalog integrity errors at the geographical field and keeps the edit draft for correction", async () => {
+    await render("edit");
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Elegir Flores" })));
+    state.update.mockResolvedValueOnce({ ok: false, field: "localityId", error: "Seleccioná una localidad o barrio vigente del catálogo V2." });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Guardar cambios" })));
+    expect(document.querySelector('[data-error-field="localityId"]')?.textContent).toContain("catálogo V2");
+    expect(state.push).not.toHaveBeenCalled();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Elegir Flores" })));
+    expect(document.querySelector('[data-error-field="localityId"]')).toBeNull();
+  });
 
   it("does not open the edit publication review until pending characteristics have saved", async () => {
     await act(async () => root.render(createElement(DevelopmentPublicationProvider, null,
@@ -158,6 +186,7 @@ describe("G2-DEV-03 development wizard", () => {
   });
 
   it("blocks the create publication path on feature failure, then reuses the created ID", async () => {
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Elegir Flores" })));
     const button = document.createElement("button");
     button.type = "submit";
     button.setAttribute("form", "development-form");
@@ -175,6 +204,7 @@ describe("G2-DEV-03 development wizard", () => {
     expect(state.push).toHaveBeenCalledWith("/emprendimientos/dev-1?publication=review");
   });
   it("exposes three ordered steps; saves the draft before entering Unidades without creating twice", async () => {
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Elegir Flores" })));
     expect([...document.querySelectorAll('[role="tab"]')].map(node => node.textContent)).toEqual(["Datos generales", "Unidades", "Imágenes"]);
     await act(async () => fireEvent.click(screen.getByRole("tab", { name: "Unidades" })));
     expect(state.create).toHaveBeenCalledTimes(1);
@@ -185,6 +215,7 @@ describe("G2-DEV-03 development wizard", () => {
   });
 
   it("does not navigate or retry creation after a response without a known ID", async () => {
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Elegir Flores" })));
     state.create.mockResolvedValueOnce({ ok: true });
     await act(async () => fireEvent.click(screen.getByRole("tab", { name: "Unidades" })));
     expect(screen.getByText(/Comprobá el listado antes de reintentar/)).toBeTruthy();

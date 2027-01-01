@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/lib/api/client";
-import { mapRentalError } from "@/lib/api/error-map";
+import { mapRentalError, mapUnknownError } from "@/lib/api/error-map";
+
+describe("GEO integrity messages", () => {
+  it("translates the API hierarchy rejection into Spanish", () => {
+    expect(mapUnknownError(new ApiError("provinceId and localityId are required when using geo catalog", 400,
+      { message: "provinceId and localityId are required when using geo catalog" })))
+      .toBe("Seleccioná una provincia y una localidad o barrio del catálogo.");
+  });
+});
 
 describe("mapRentalError", () => {
   it("translates Rental domain invariants without exposing internal fields", () => {

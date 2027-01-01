@@ -5,6 +5,7 @@ import {
   formValuesToCreatePayload,
   formValuesToUpdatePayload,
   validateDevelopmentFormValues,
+  validateDevelopmentGeoFields,
 } from "./form";
 import type { AdminDevelopment } from "@/lib/api/types/development";
 
@@ -104,5 +105,29 @@ describe("Development V1/V2 geo form", () => {
     expect(validateDevelopmentFormValues(value)).toContain(
       "partido, departamento o comuna",
     );
+  });
+  it("keeps the complete GEO V2 hierarchy when a CABA barrio changes, even when province and country stay the same", () => {
+    const original = { ...emptyDevelopmentFormValues(), countryId: "ar", provinceId: "caba", provinceName: "Capital Federal",
+      localityId: "palermo", localityName: "Palermo", departmentId: "", neighborhoodId: "" };
+    const current = { ...original, localityId: "flores", localityName: "Flores", departmentId: "comuna-7",
+      latitude: "-34.63", longitude: "-58.46" };
+    expect(formValuesToUpdatePayload(current, original)).toMatchObject({
+      countryId: "ar", provinceId: "caba", departmentId: "comuna-7", localityId: "flores",
+      latitude: -34.63, longitude: -58.46,
+    });
+    expect(formValuesToCreatePayload(current)).toMatchObject({ provinceId: "caba", departmentId: "comuna-7", localityId: "flores" });
+  });
+  it("sends only coordinates for a confirmed map point on V2 or legacy history", () => {
+    const v2 = { ...emptyDevelopmentFormValues(), countryId: "ar", provinceId: "caba", departmentId: "", localityId: "flores", localityName: "Flores" };
+    const legacy = { ...v2, countryId: "", localityId: "historic-locality" };
+    for (const initial of [v2, legacy]) {
+      const patch = formValuesToUpdatePayload({ ...initial, latitude: "-34.6300000", longitude: "-58.4600000" }, initial);
+      expect(patch).toEqual({ latitude: -34.63, longitude: -58.46 });
+    }
+  });
+  it("validates incomplete V2 selections at the corresponding controls while allowing unchanged legacy history", () => {
+    const value = { ...emptyDevelopmentFormValues(), countryId: "ar", provinceId: "caba", localityId: "" };
+    expect(validateDevelopmentGeoFields(value)).toMatchObject({ departmentId: expect.any(String), localityId: expect.any(String) });
+    expect(validateDevelopmentGeoFields(value, true)).toEqual({});
   });
 });
